@@ -138,6 +138,7 @@ function conditionalAction(args: {
 
 export function DecisionGuide() {
   const day = tradeDay()
+  const historicalMode = !tradingNow()
   const [selectedSymbol, setSelectedSymbol] = useState('')
   const preferences = usePreferences()
   const snapshot = useQuery({ queryKey: ['decision-guide-snapshot'], queryFn: () => json<{ items: Holding[]; source?: string; account?: AccountContext; account_source?: string | null; account_verified?: boolean; available_cash?: number | null; day_risk_used?: number | null }>(`${API}/portfolio/snapshot`), refetchInterval: tradingNow() ? 30_000 : false })
@@ -262,6 +263,8 @@ export function DecisionGuide() {
         method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           strict_context: true,
+          historical_mode: historicalMode,
+          analysis_date: multiPeriod.data?.as_of || day,
           freshness: selected?.freshness || {},
           quote: { price: selected?.last, support: selected?.support, resistance: selected?.resistance },
           market: {

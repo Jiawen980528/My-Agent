@@ -31,7 +31,8 @@ def build_decision(snapshot: dict[str, Any], *, risk_budget: float = 5000.0,
         reasons.append("缺少真实数据：" + ", ".join(missing))
 
     freshness = snapshot.get("freshness") or {}
-    if freshness.get("stale") is True:
+    historical_mode = snapshot.get("historical_mode") is True
+    if freshness.get("stale") is True and not historical_mode:
         reasons.append("行情已过期，禁止生成新操作信号")
     if freshness.get("market_time") is None:
         reasons.append("没有可核验的行情时间")
@@ -78,6 +79,8 @@ def build_decision(snapshot: dict[str, Any], *, risk_budget: float = 5000.0,
     max_qty = 0
     basis: list[str] = []
     warnings: list[str] = []
+    if historical_mode:
+        warnings.append("当前为历史行情分析：结果用于复盘和条件研究，不代表当前盘中信号")
     if not reasons:
         quote = snapshot["quote"]
         market = snapshot["market"]
@@ -221,5 +224,5 @@ def build_decision(snapshot: dict[str, Any], *, risk_budget: float = 5000.0,
         "valid_until": expires.isoformat(timespec="seconds"),
         "status": "WAIT" if reasons and action == "WAIT" else "OK",
         "warnings": warnings,
-        "disclaimer": "仅为条件式决策辅助，不自动下单；任何过期数据都必须重新计算。",
+        "disclaimer": "仅为条件式决策辅助，不自动下单；历史模式结果只用于复盘和研究。" if historical_mode else "仅为条件式决策辅助，不自动下单；任何过期数据都必须重新计算。",
     }

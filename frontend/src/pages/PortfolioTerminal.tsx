@@ -9,6 +9,18 @@ type Holding = { symbol: string; name: string; sector?: string; quantity: number
 type ExternalRow = { symbol: string; name: string; last?: number | null; change_pct?: number | null; status?: string; as_of?: string | null }
 type ExternalContext = { status?: string; rows?: ExternalRow[]; source?: string; generated_at?: string; notice?: string }
 
+/** 持仓库允许保存六位纯代码，但详情/K线查询必须使用完整交易所代码。 */
+function qualifiedSymbol(value: string) {
+  const raw = String(value || '').trim().toUpperCase().replace('.SS', '.SH')
+  if (/^\d{6}\.(SH|SZ|BJ)$/.test(raw)) return raw
+  if (!/^\d{6}$/.test(raw)) return raw
+  return `${raw}.${raw.startsWith('4') || raw.startsWith('8') || raw.startsWith('9') ? 'BJ' : raw.startsWith('5') || raw.startsWith('6') ? 'SH' : 'SZ'}`
+}
+
+function symbolCode(value: string) {
+  return qualifiedSymbol(value).split('.')[0]
+}
+
 async function readJson<T>(url: string): Promise<T> {
   const response = await fetch(url, { credentials: 'include' })
   const body = await response.json()
@@ -142,14 +154,44 @@ function CompactHoldingsView() {
     queryFn: () => readJson<{ items: Holding[] }>('/quant/api/myagent/quant/holdings'),
     refetchInterval: 30_000,
   })
+  const snapshot = useQuery({
+    queryKey: ['myagent-portfolio-compact-snapshot'],
+    queryFn: () => api.portfolioSnapshot(),
+    refetchInterval: 30_000,
+    staleTime: 15_000,
+  })
   const [preview, setPreview] = useState<{ symbol: string; name?: string } | null>(null)
-  const rows = holdings.data?.items || []
+  const rows = useMemo(() => {
+    const byCode = new Map<string, Holding>()
+    for (const item of holdings.data?.items || []) byCode.set(symbolCode(item.symbol), { ...item, symbol: qualifiedSymbol(item.symbol) })
+    for (const item of snapshot.data?.items || []) {
+      const code = symbolCode(item.symbol)
+      const previous = byCode.get(code)
+      if (!previous) {
+        byCode.set(code, {
+          symbol: qualifiedSymbol(item.symbol), name: item.name, quantity: Number(item.quantity || 0),
+          cost: Number(item.cost || 0), price: item.price ?? undefined, pct: item.change_pct ?? undefined,
+          profit: item.pnl ?? undefined,
+        })
+      } else {
+        byCode.set(code, {
+          ...previous,
+          symbol: qualifiedSymbol(item.symbol),
+          name: previous.name || item.name,
+          price: item.price ?? previous.price,
+          pct: item.change_pct ?? previous.pct,
+          profit: item.pnl ?? previous.profit,
+        })
+      }
+    }
+    return [...byCode.values()]
+  }, [holdings.data?.items, snapshot.data?.items])
   const totalPnl = rows.reduce((sum, row) => sum + (num(row.profit) || 0), 0)
   return <section className="rounded-card border border-border bg-surface p-3 text-foreground">
     <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-semibold">我的持仓</h2><p className="mt-0.5 text-[11px] text-muted">只显示核心持仓数据；点击个股查看实时分时和K线</p></div><div className="text-right text-[11px] text-muted">{rows.length} 只 · 浮盈亏 <b className={totalPnl >= 0 ? 'text-bull' : 'text-bear'}>{totalPnl >= 0 ? '+' : ''}{totalPnl.toFixed(2)}</b></div></div>
-    {holdings.isLoading && <p className="py-8 text-center text-xs text-muted">读取持仓…</p>}
+    {(holdings.isLoading || snapshot.isLoading) && <p className="py-8 text-center text-xs text-muted">读取持仓与行情…</p>}
     {holdings.error && <p className="py-8 text-center text-xs text-danger">持仓读取失败：{(holdings.error as Error).message}</p>}
-    {!holdings.isLoading && !holdings.error && !rows.length && <p className="py-8 text-center text-xs text-muted">暂无持仓，请在下方“录入与计算工具”中添加。</p>}
+    {!holdings.isLoading && !snapshot.isLoading && !holdings.error && !rows.length && <p className="py-8 text-center text-xs text-muted">暂无持仓，请在下方“录入与计算工具”中添加。</p>}
     {rows.length > 0 && <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[720px] text-xs"><thead className="border-y border-border text-[10px] text-muted"><tr><th className="px-2 py-2 text-left font-normal">个股</th><th className="px-2 py-2 text-right font-normal">数量</th><th className="px-2 py-2 text-right font-normal">成本</th><th className="px-2 py-2 text-right font-normal">现价</th><th className="px-2 py-2 text-right font-normal">涨跌</th><th className="px-2 py-2 text-right font-normal">浮盈亏</th><th className="px-2 py-2 text-left font-normal">提醒</th></tr></thead><tbody>{rows.map(row => { const pct = num(row.pct); const profit = num(row.profit); const alert = pct == null ? '等待行情' : pct <= -3 ? '弱势·等待确认' : pct >= 3 ? '冲高·不追' : '观察'; return <tr key={row.symbol} className="border-b border-border/60 hover:bg-elevated/40"><td className="px-2 py-2"><button type="button" onClick={() => setPreview({ symbol: row.symbol, name: row.name })} className="text-left hover:text-accent"><b>{row.name}</b><span className="ml-2 font-mono text-[10px] text-muted">{row.symbol}</span><span className="ml-2 text-[10px] text-accent">查看行情</span></button></td><td className="px-2 py-2 text-right font-mono">{row.quantity.toLocaleString()}</td><td className="px-2 py-2 text-right font-mono">{row.cost.toFixed(3)}</td><td className="px-2 py-2 text-right font-mono">{row.price == null ? '—' : row.price.toFixed(3)}</td><td className={`px-2 py-2 text-right font-mono ${pct != null && pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct == null ? '—' : `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`}</td><td className={`px-2 py-2 text-right font-mono ${profit != null && profit >= 0 ? 'text-bull' : 'text-bear'}`}>{profit == null ? '—' : `${profit >= 0 ? '+' : ''}${profit.toFixed(2)}`}</td><td className="px-2 py-2 text-[11px] text-secondary">{alert}</td></tr> })}</tbody></table></div>}
     <StockPreviewDialog symbol={preview?.symbol ?? null} name={preview?.name} onClose={() => setPreview(null)} onNavigate={(symbol, name) => setPreview({ symbol, name })} />
   </section>
