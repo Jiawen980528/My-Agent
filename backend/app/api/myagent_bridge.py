@@ -287,11 +287,21 @@ async def decision_assist(request: Request):
         payload = await request.json()
         if not isinstance(payload, dict):
             raise ValueError("请求体必须为 JSON 对象")
-        risk_budget = float(payload.pop("risk_budget", 5000))
+        # 总风险预算与单股上限均由研究端显式传入；默认值对应当前个人研究口径。
+        total_risk_budget = max(0.0, float(payload.pop("total_risk_budget", 10000)))
+        position_risk_pct = max(0.0, min(1.0, float(payload.pop("position_risk_pct", 0.15))))
+        risk_budget = min(total_risk_budget, total_risk_budget * position_risk_pct)
+        # 兼容旧调用方：若显式传入 risk_budget，仍允许其作为更小的总预算。
+        if "risk_budget" in payload:
+            risk_budget = min(risk_budget, max(0.0, float(payload.pop("risk_budget"))))
         # API callers must opt into an explicitly non-strict research preview;
         # the default decision path requires the full market context.
         payload.setdefault("strict_context", True)
-        return build_decision(payload, risk_budget=risk_budget)
+        result = build_decision(payload, risk_budget=risk_budget)
+        result["total_risk_budget_yuan"] = round(total_risk_budget, 2)
+        result["position_risk_pct"] = round(position_risk_pct * 100, 2)
+        result["risk_budget_notice"] = f"本次单股决策上限为总预算的 {position_risk_pct * 100:.2f}%"
+        return result
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
