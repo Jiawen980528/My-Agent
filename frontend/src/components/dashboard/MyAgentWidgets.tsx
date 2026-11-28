@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { MiniIntraday } from '@/components/stock-table/MiniIntraday'
@@ -126,41 +126,8 @@ export function MarketNewsWidget() {
 
 export function HoldingsWidget() {
   const holdings = useQuery({ queryKey: ['myagent-quant-holdings'], queryFn: () => getJson<{ items: Holding[]; notice: string }>(`${API}/holdings`), refetchInterval: 30_000 })
-  const sectors = useQuery({ queryKey: ['myagent-quant-sectors'], queryFn: () => getJson<{ items: Sector[] }>(`${API}/sectors`), staleTime: 10 * 60_000 })
-  const [editing, setEditing] = useState(false)
-  const [symbol, setSymbol] = useState('')
-  const [name, setName] = useState('')
-  const [quantity, setQuantity] = useState('')
-  const [cost, setCost] = useState('')
-  const [sector, setSector] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
   const [preview, setPreview] = useState<{ symbol: string; name?: string } | null>(null)
   const [sort, setSort] = useState<'manual' | 'pctAsc' | 'pctDesc' | 'profitAsc' | 'profitDesc'>('manual')
-
-  const openForm = (item?: Holding) => {
-    setSymbol(item?.symbol || ''); setName(item?.name || '')
-    setQuantity(item ? String(item.quantity) : ''); setCost(item ? String(item.cost) : '')
-    setSector(item?.sector || ''); setError(''); setEditing(true)
-  }
-  const save = async (event: FormEvent) => {
-    event.preventDefault()
-    if (!/^\d{6}$/.test(symbol) || !name.trim() || Number(quantity) <= 0 || Number(cost) < 0) {
-      setError('请填写六位股票代码、名称、持仓数量和有效成本价')
-      return
-    }
-    setSaving(true); setError('')
-    try {
-      const response = await fetch(`${API}/holdings/${symbol}`, {
-        method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ symbol, name: name.trim(), quantity: Number(quantity), cost: Number(cost), sector, source: 'manual' }),
-      })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.detail || `保存失败 ${response.status}`)
-      setEditing(false)
-      await holdings.refetch()
-    } catch (err) { setError((err as Error).message) } finally { setSaving(false) }
-  }
 
   const rows = [...(holdings.data?.items || [])]
   if (sort === 'pctAsc') rows.sort((a, b) => Number(a.pct ?? 0) - Number(b.pct ?? 0))
@@ -177,32 +144,21 @@ export function HoldingsWidget() {
   return <section className="h-full overflow-auto rounded-card border border-border bg-surface p-3 text-foreground">
     <div className="flex items-center justify-between gap-2">
       <div><h2 className="text-xs font-semibold">我的个股</h2><p className="mt-0.5 text-[10px] text-muted">实时价格、迷你分时和盈亏 · 点击个股查看完整行情</p></div>
-      <div className="flex gap-1"><select aria-label="持仓排序" value={sort} onChange={e => setSort(e.target.value as typeof sort)} className="rounded-btn border border-border bg-base px-1 py-1 text-[10px]"><option value="manual">原顺序</option><option value="pctAsc">涨幅升序</option><option value="pctDesc">涨幅降序</option><option value="profitAsc">盈亏升序</option><option value="profitDesc">盈亏降序</option></select>
-      <button type="button" onClick={() => editing ? setEditing(false) : openForm()} className="shrink-0 rounded-btn border border-border px-2 py-1 text-[11px] text-accent">{editing ? '取消' : '录入持仓'}</button></div>
+      <div className="flex items-center gap-1"><select aria-label="持仓排序" value={sort} onChange={e => setSort(e.target.value as typeof sort)} className="rounded-btn border border-border bg-base px-1 py-1 text-[10px]"><option value="manual">原顺序</option><option value="pctAsc">涨幅升序</option><option value="pctDesc">涨幅降序</option><option value="profitAsc">盈亏升序</option><option value="profitDesc">盈亏降序</option></select><Link to="/portfolio-terminal" className="shrink-0 rounded-btn border border-border px-2 py-1 text-[10px] text-accent">管理</Link></div>
     </div>
-    {error && <p className="mt-2 text-xs text-danger">{error}</p>}
-    {editing && <form onSubmit={save} className="mt-2 grid grid-cols-2 gap-1.5 border-y border-border py-2 text-xs">
-      <input aria-label="股票代码" inputMode="numeric" maxLength={6} placeholder="六位代码" value={symbol} onChange={e => setSymbol(e.target.value)} className="min-w-0 rounded-btn border border-border bg-base px-2 py-1.5" />
-      <input aria-label="股票名称" maxLength={40} placeholder="股票名称" value={name} onChange={e => setName(e.target.value)} className="min-w-0 rounded-btn border border-border bg-base px-2 py-1.5" />
-      <input aria-label="持仓数量" type="number" min="1" placeholder="持仓数量" value={quantity} onChange={e => setQuantity(e.target.value)} className="min-w-0 rounded-btn border border-border bg-base px-2 py-1.5" />
-      <input aria-label="持仓成本价" type="number" min="0" step="0.001" placeholder="成本价" value={cost} onChange={e => setCost(e.target.value)} className="min-w-0 rounded-btn border border-border bg-base px-2 py-1.5" />
-      <select aria-label="关联板块" value={sector} onChange={e => setSector(e.target.value)} className="min-w-0 rounded-btn border border-border bg-base px-2 py-1.5"><option value="">自动匹配板块</option>{(sectors.data?.items || []).map(x => <option key={x.sector} value={x.sector}>{x.sector}</option>)}</select>
-      <button disabled={saving} className="rounded-btn bg-accent px-2 py-1.5 text-white disabled:opacity-50">{saving ? '保存中…' : '保存持仓'}</button>
-    </form>}
     {holdings.isLoading && <p className="mt-3 text-xs text-muted">加载持仓…</p>}
     {holdings.error && <p className="mt-3 text-xs text-danger">{(holdings.error as Error).message}</p>}
-    {!rows.length && !holdings.isLoading && !holdings.error && <p className="mt-4 text-xs text-muted">暂无持仓记录。点击“录入持仓”后会显示价格、涨跌和浮盈亏。</p>}
-    {rows.map(x => <div key={x.symbol} className="mt-2 grid w-full grid-cols-[minmax(0,1fr)_112px_auto_auto_auto] items-center gap-2 border-t border-border pt-2 text-left text-xs">
+    {!rows.length && !holdings.isLoading && !holdings.error && <p className="mt-4 text-xs text-muted">暂无持仓记录。请到“管理”进入持仓终端录入。</p>}
+    {rows.map(x => <div key={x.symbol} className="mt-2 grid w-full grid-cols-[minmax(0,1fr)_112px_auto_auto] items-center gap-2 border-t border-border pt-2 text-left text-xs">
       <button type="button" onClick={() => setPreview({ symbol: x.symbol, name: x.name })} className="min-w-0 text-left hover:text-accent">
       <span className="min-w-0"><b className="block truncate">{x.name} <span className="font-normal text-muted">{x.symbol}</span></b><span className="text-[10px] text-muted">{x.sector || '待绑定'} · {x.quantity} 股 · 成本 {Number(x.cost).toFixed(2)}</span></span>
       </button>
       <span className="w-28 overflow-hidden"><MiniIntraday rows={minuteRows(minute.data, x.symbol)} prevClose={x.price != null && x.pct != null ? Number(x.price) / (1 + Number(x.pct) / 100) : null} changePct={x.pct != null ? Number(x.pct) / 100 : null} width={112} height={44} volume /><small className="block truncate text-[9px] text-muted">{minute.data?.source || (minute.isLoading ? '分时读取中…' : '暂无真实分时')}</small></span>
       <span className="text-right"><b className="block">{x.price ? Number(x.price).toFixed(2) : '—'}</b><span className={Number(x.pct) >= 0 ? 'text-danger' : 'text-success'}>{signed(x.pct)}%</span></span>
       <span className={`w-20 text-right ${Number(x.profit) >= 0 ? 'text-danger' : 'text-success'}`}>{x.price ? signed(x.profit) : '—'}<small className="block text-[10px]">{x.price ? `${signed(x.profit_pct)}%` : '暂无报价'}</small></span>
-      <button type="button" onClick={() => openForm(x)} className="rounded border border-border px-1.5 py-1 text-[10px] text-muted hover:text-accent">编辑</button>
     </div>)}
     <StockPreviewDialog symbol={preview?.symbol ?? null} name={preview?.name} onClose={() => setPreview(null)} onNavigate={(symbol, name) => setPreview({ symbol, name })} />
-    <p className="mt-2 text-[10px] text-muted">持仓需手工录入；当前未连接券商账户。<Link to="/portfolio-terminal" className="text-accent">打开持仓终端</Link></p>
+    <p className="mt-2 text-[10px] text-muted">持仓需手工录入；当前未连接券商账户。看板只做实时摘要，完整录入、截图识别和复盘请进入持仓终端。</p>
   </section>
 }
 

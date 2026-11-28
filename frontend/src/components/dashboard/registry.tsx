@@ -308,7 +308,7 @@ export const WIDGET_DEFS: WidgetDef[] = [
     render: () => <FundFlowPanel compact />,
   },
   {
-    id: 'holdings', label: '持仓涨跌', icon: BarChart3, minW: 4, minH: 8, defW: 6, defH: 12,
+    id: 'holdings', label: '我的个股', icon: BarChart3, minW: 3, minH: 8, defW: 4, defH: 10,
     render: () => <HoldingsWidget />,
   },
   {
@@ -365,12 +365,12 @@ export const DEFAULT_LAYOUT: DashboardItem[] = [
   { i: 'indices', t: 'indices', x: 0, y: 0, w: 12, h: 2 },
   { i: 'kpi', t: 'kpi', x: 0, y: 2, w: 12, h: 2 },
   { i: 'market-overview', t: 'market-overview', x: 0, y: 4, w: 8, h: 18 },
-  { i: 'distribution', t: 'distribution', x: 8, y: 4, w: 4, h: 9 },
-  { i: 'radar', t: 'radar', x: 8, y: 13, w: 4, h: 9 },
-  { i: 'holdings', t: 'holdings', x: 0, y: 22, w: 4, h: 12 },
-  { i: 'recommendations', t: 'recommendations', x: 4, y: 22, w: 4, h: 12 },
-  { i: 'market-news', t: 'market-news', x: 8, y: 22, w: 4, h: 12 },
-  { i: 'fund-flow', t: 'fund-flow', x: 0, y: 34, w: 6, h: 13 },
-  { i: 'sector-watch', t: 'sector-watch', x: 6, y: 34, w: 6, h: 13 },
+  { i: 'holdings', t: 'holdings', x: 8, y: 4, w: 4, h: 10 },
+  { i: 'distribution', t: 'distribution', x: 8, y: 14, w: 4, h: 9 },
+  { i: 'radar', t: 'radar', x: 8, y: 23, w: 4, h: 9 },
+  { i: 'recommendations', t: 'recommendations', x: 0, y: 22, w: 4, h: 12 },
+  { i: 'market-news', t: 'market-news', x: 4, y: 22, w: 4, h: 12 },
+  { i: 'fund-flow', t: 'fund-flow', x: 6, y: 34, w: 6, h: 13 },
+  { i: 'sector-watch', t: 'sector-watch', x: 0, y: 34, w: 6, h: 13 },
   { i: 'page-panel-decision-guide', t: 'page-panel', x: 0, y: 47, w: 12, h: 18, p: { path: '/decision-guide' } },
 ]
