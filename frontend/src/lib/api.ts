@@ -3769,6 +3769,8 @@ export const api = {
     request<{ ok: boolean; id: number; status: string }>('/api/myagent/quant/predictions', { method: 'POST', body: JSON.stringify(payload) }),
   quantPredictionReview: (id: number, actual_result: Record<string, unknown>) =>
     request<{ ok: boolean; id: number; status: string }>(`/api/myagent/quant/predictions/${id}/review`, { method: 'POST', body: JSON.stringify({ actual_result }) }),
+  quantPredictionContext: (payload: { target_kind: string; target_key: string; cutoff_at: string }) =>
+    request<{ source: string; bars: unknown[]; sentiment: unknown[]; news: unknown[]; warnings: string[]; future_data_excluded: boolean; notice: string }>('/api/myagent/quant/prediction-context', { method: 'POST', body: JSON.stringify(payload) }),
   quantExecutions: (params?: { limit?: number; line_type?: ExecutionLineType; symbol?: string }) => {
     const query = new URLSearchParams()
     if (params?.limit) query.set('limit', String(params.limit))

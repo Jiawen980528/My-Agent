@@ -14,6 +14,7 @@ import urllib.request
 import urllib.error
 import httpx
 from pathlib import Path
+from datetime import datetime
 from fastapi import FastAPI, Header, HTTPException, Depends, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse, RedirectResponse
 from pydantic import BaseModel, Field
@@ -178,6 +179,10 @@ class QuantPredictionSnapshotRequest(BaseModel):
 
 class QuantPredictionReviewRequest(BaseModel):
     actual_result: dict = Field(default_factory=dict)
+class QuantPredictionContextRequest(BaseModel):
+    target_kind: str = Field(min_length=1, max_length=30)
+    target_key: str = Field(min_length=1, max_length=120)
+    cutoff_at: str = Field(min_length=1, max_length=80)
 
 class QuantExecutionRecordRequest(BaseModel):
     line_type: str = Field(pattern=r"^(ordinary_simulation|shadow|real)$")
@@ -813,6 +818,60 @@ def quant_prediction_create(req: QuantPredictionSnapshotRequest):
 @app.get("/api/quant/predictions", dependencies=[Depends(require_auth)])
 def quant_prediction_list(limit: int = 2000, target_kind: str | None = None, target_key: str | None = None):
     return {"items": db.list_quant_predictions(limit, target_kind, target_key)}
+
+@app.post("/api/quant/prediction-context", dependencies=[Depends(require_auth)])
+def quant_prediction_context(req: QuantPredictionContextRequest):
+    """Freeze only information that was available at the requested cutoff.
+
+    This endpoint deliberately returns unavailable for free-form board names
+    unless a matching historical snapshot exists; it never substitutes today's
+    quote for a historical value.
+    """
+    try:
+        cutoff = req.cutoff_at.replace("Z", "+00:00")
+        cutoff_dt = datetime.fromisoformat(cutoff)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="预测截点格式无效") from exc
+    cutoff_date = cutoff_dt.date().isoformat()
+    code_match = re.search(r"(?<!\d)(\d{6})(?:\.(?:SH|SZ|BJ|SS))?", req.target_key.upper())
+    bars: list[dict] = []
+    source = "unavailable"
+    warnings: list[str] = []
+    if code_match and req.target_kind in {"stock", "etf", "index"}:
+        code = code_match.group(1)
+        try:
+            history = market.get_daily_kline(code, 260)
+            bars = [bar for bar in history.get("bars", []) if str(bar.get("date", ""))[:10] <= cutoff_date][-60:]
+            source = "公开历史日K（截点过滤）" if bars else "unavailable"
+        except (market.MarketDataError, ValueError, TypeError, KeyError):
+            warnings.append("历史日K接口不可用")
+        if cutoff_date == datetime.now().astimezone().date().isoformat() and req.target_kind in {"stock", "etf"}:
+            try:
+                intraday = market.get_intraday_kline(code, 1, 1000, cutoff_date)
+                cutoff_naive = cutoff_dt.replace(tzinfo=None).isoformat()
+                intraday_bars = [row for row in intraday.get("bars", [])
+                                 if str(row.get("date", "")).replace(" ", "T", 1) <= cutoff_naive]
+                if intraday_bars:
+                    bars = intraday_bars[-120:]
+                    source = "公开历史分时（截点过滤）"
+            except (market.MarketDataError, ValueError, TypeError, KeyError):
+                warnings.append("截点分时不可用，已保留日K")
+    else:
+        warnings.append("自由板块名称没有可验证的历史成分数据，未用当前数据替代")
+    sentiment = [row for row in db.list_sentiment_snapshots(500) if str(row.get("trade_date", "")) <= cutoff_date]
+    news: list[dict] = []
+    with db.session() as connection:
+        rows = connection.execute(
+            "SELECT title,source,published_at FROM quant_news_items WHERE published_at <= ? ORDER BY published_at DESC LIMIT 100",
+            (cutoff_dt.isoformat(),),
+        ).fetchall()
+        news = [dict(row) for row in rows]
+    return {
+        "target_kind": req.target_kind, "target_key": req.target_key, "cutoff_at": req.cutoff_at,
+        "source": source, "bars": bars, "sentiment": sentiment[-30:], "news": news,
+        "warnings": warnings, "future_data_excluded": True,
+        "notice": "仅返回不晚于预测截点的已存数据；缺失项保持不可用，不回填当前行情。",
+    }
 
 @app.get("/api/quant/predictions/{prediction_id}", dependencies=[Depends(require_auth)])
 def quant_prediction_detail(prediction_id: int):

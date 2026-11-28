@@ -30,6 +30,7 @@ export function PredictionLab() {
   const [aiBusy, setAiBusy] = useState(false)
   const [reviewId, setReviewId] = useState<number | null>(null)
   const [reviewText, setReviewText] = useState('')
+  const [historicalContext, setHistoricalContext] = useState<Record<string, unknown> | null>(null)
 
   const load = async () => {
     try {
@@ -48,7 +49,7 @@ export function PredictionLab() {
         cutoff_at: new Date(cutoff).toISOString(), horizon, generated_at: new Date().toISOString(),
         model_name: model, model_version: 'configured',
         source_manifest: { declared: source, rule: '只使用 cutoff_at 之前可取得的数据；未来事件仅作为概率情景，不回填实际结果' },
-        input_snapshot: { target_kind: kind, target_key: target.trim(), cutoff_at: cutoff, horizon },
+        input_snapshot: { target_kind: kind, target_key: target.trim(), cutoff_at: cutoff, horizon, historical_context: historicalContext },
         prediction: { text: prediction.trim(), status: prediction.trim() ? '用户/AI待确认' : '待生成', generated_from: 'research_workbench' },
       })
       setMessage('预测快照已保存，未使用未来真实数据'); setPrediction(''); await load()
@@ -57,11 +58,13 @@ export function PredictionLab() {
   }
   const generateAI = async () => {
     if (!target.trim()) { setMessage('先输入预测对象'); return }
-    setAiBusy(true); setMessage('AI正在按历史截点生成草稿…')
+    setAiBusy(true); setMessage('正在锁定截点前数据，再让 AI 生成草稿…')
     try {
+      const context = await api.quantPredictionContext({ target_kind: kind, target_key: target.trim(), cutoff_at: new Date(cutoff).toISOString() })
+      setHistoricalContext(context as unknown as Record<string, unknown>)
       const response = await fetch('/quant/api/myagent/chat', {
         method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: `请做一份严格的历史截点研究预测草稿。对象类型：${labelOf(kind)}；对象：${target.trim()} ${targetName.trim()}; 截止时间：${cutoff}; 预测周期：${horizon}。只能使用截止时间之前已经可获得的行情、板块、资金、新闻和外围数据；未来新闻只能写成概率情景，不能把未来真实结果当作输入。请输出：方向（上涨/震荡/下跌/无法判断）、预测区间或条件、关键支撑压力、量价和板块依据、风险失效条件、数据缺失项、置信度。不要给出自动下单指令，数据不足就明确写不足。` }),
+        body: JSON.stringify({ message: `请做一份严格的历史截点研究预测草稿。对象类型：${labelOf(kind)}；对象：${target.trim()} ${targetName.trim()}; 截止时间：${cutoff}; 预测周期：${horizon}。下面是服务端按截点过滤的上下文 JSON，只能使用其中已存在的数据；未来新闻只能写成概率情景，不能把未来真实结果当作输入：\n${JSON.stringify(context)}\n请输出：方向（上涨/震荡/下跌/无法判断）、预测区间或条件、关键支撑压力、量价和板块依据、风险失效条件、数据缺失项、置信度。不要给出自动下单指令，数据不足就明确写不足。` }),
       })
       const body = await response.json() as { reply?: string; detail?: string }
       if (!response.ok) throw new Error(body.detail || `AI请求失败 ${response.status}`)
