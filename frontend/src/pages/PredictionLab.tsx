@@ -24,6 +24,7 @@ export function PredictionLab() {
   const [source, setSource] = useState('TickFlow优先；缺失项按实际数据源标记')
   const [items, setItems] = useState<QuantPredictionSnapshot[]>([])
   const [executions, setExecutions] = useState<QuantExecutionRecord[]>([])
+  const [executionSummary, setExecutionSummary] = useState<{ reviewed: number; wins: number; pnl: number; items: Array<{ line_type: ExecutionLineType; reviewed: number; wins: number; losses: number; hit_rate: number | null; pnl: number }> }>({ reviewed: 0, wins: 0, pnl: 0, items: [] })
   const [line, setLine] = useState<ExecutionLineType>('shadow')
   const [side, setSide] = useState<ExecutionSide>('hold')
   const [quantity, setQuantity] = useState('0')
@@ -32,6 +33,10 @@ export function PredictionLab() {
   const [executionAt, setExecutionAt] = useState('')
   const [executionNote, setExecutionNote] = useState('仅记录/模拟，不自动下单')
   const [lastPredictionId, setLastPredictionId] = useState<number | null>(null)
+  const [executionReviewId, setExecutionReviewId] = useState<number | null>(null)
+  const [executionReviewResult, setExecutionReviewResult] = useState('unknown')
+  const [executionReviewPnl, setExecutionReviewPnl] = useState('')
+  const [executionReviewNote, setExecutionReviewNote] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [aiBusy, setAiBusy] = useState(false)
@@ -41,8 +46,8 @@ export function PredictionLab() {
 
   const load = async () => {
     try {
-      const [p, e] = await Promise.all([api.quantPredictions({ limit: 100 }), api.quantExecutions({ limit: 100 })])
-      setItems(p.items || []); setExecutions(e.items || [])
+      const [p, e, s] = await Promise.all([api.quantPredictions({ limit: 100 }), api.quantExecutions({ limit: 100 }), api.quantExecutionSummary()])
+      setItems(p.items || []); setExecutions(e.items || []); setExecutionSummary(s)
     } catch (error) { setMessage(error instanceof Error ? error.message : '历史记录读取失败') }
   }
   useEffect(() => { void load() }, [])
@@ -121,6 +126,12 @@ export function PredictionLab() {
     try { await api.quantPredictionReview(id, { result: reviewText.trim() || '已人工复核', reviewed_at: new Date().toISOString() }); setReviewId(null); setReviewText(''); setMessage('预测已标记为已复盘'); await load() }
     catch (error) { setMessage(error instanceof Error ? error.message : '复盘保存失败') }
   }
+  const reviewExecution = async (id: number) => {
+    try {
+      await api.quantExecutionReview(id, { result: executionReviewResult, pnl: executionReviewPnl.trim() || null, note: executionReviewNote.trim() })
+      setExecutionReviewId(null); setExecutionReviewPnl(''); setExecutionReviewNote(''); setMessage('执行记录已复盘并计入对应数据线成功率'); await load()
+    } catch (error) { setMessage(error instanceof Error ? error.message : '执行复盘保存失败') }
+  }
   const stats = useMemo(() => {
     const reviewed = items.filter(item => item.status === '已复盘').length
     const pending = items.length - reviewed
@@ -151,6 +162,6 @@ export function PredictionLab() {
     </section>
     {message && <div className="rounded border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-accent">{message}</div>}
     <section className="rounded-card border border-border bg-surface p-3"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">历史预测与复盘</h2><button onClick={() => void load()} className="rounded border border-border px-2 py-1 text-xs">刷新</button></div><div className="mt-2 space-y-2">{items.length === 0 && <div className="rounded border border-dashed border-border p-5 text-center text-xs text-muted">还没有预测快照。创建后会在这里保留截点、来源、模型和复盘结果。</div>}{items.map(item => <article key={item.id} className="rounded border border-border/70 bg-base/40 p-3 text-xs"><div className="flex flex-wrap items-start justify-between gap-2"><div><b>{item.target_name}</b><span className="ml-2 text-muted">{labelOf(item.target_kind)} · {item.target_key}</span><div className="mt-1 text-muted">截点 {dateTime(item.cutoff_at)} · {item.horizon} · 生成 {dateTime(item.generated_at)}</div></div><span className={`rounded px-2 py-1 ${item.status === '已复盘' ? 'bg-success/15 text-success' : 'bg-warning/15 text-warning'}`}>{item.status}</span></div><div className="mt-2 whitespace-pre-wrap text-secondary">{String(item.prediction?.text || '尚未填写预测结论')}</div><div className="mt-2 text-[11px] text-muted">模型：{item.model_name} · 来源：{String(item.source_manifest?.declared || '未声明')}</div>{item.status !== '已复盘' && (reviewId === item.id ? <div className="mt-2 flex gap-2"><input value={reviewText} onChange={e => setReviewText(e.target.value)} placeholder="上涨/下跌/区间/命中原因" className="min-w-0 flex-1 rounded border border-border bg-surface px-2 py-1.5" /><button onClick={() => void review(item.id)} className="rounded bg-accent px-2 py-1 text-white">保存复盘</button></div> : <button onClick={() => setReviewId(item.id)} className="mt-2 rounded border border-accent/60 px-2 py-1 text-accent">录入真实结果并复盘</button>)}</article>)}</div></section>
-    <section className="rounded-card border border-border bg-surface p-3"><h2 className="font-semibold">最近执行记录</h2><div className="mt-2 overflow-x-auto"><table className="w-full min-w-[680px] text-left text-xs"><thead className="text-muted"><tr><th className="p-2">数据线</th><th className="p-2">标的</th><th className="p-2">方向</th><th className="p-2">数量</th><th className="p-2">决策时间</th><th className="p-2">来源/备注</th></tr></thead><tbody>{executions.map(item => <tr key={item.id} className="border-t border-border/60"><td className="p-2">{lines.find(row => row.value === item.line_type)?.label || item.line_type}</td><td className="p-2 font-mono">{item.symbol}</td><td className="p-2">{item.side}</td><td className="p-2">{item.quantity}</td><td className="p-2">{dateTime(item.decision_at)}</td><td className="p-2 text-muted">{item.source} · {item.note}</td></tr>)}</tbody></table>{executions.length === 0 && <div className="p-4 text-center text-xs text-muted">暂无记录</div>}</div></section>
+    <section className="rounded-card border border-border bg-surface p-3"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">最近执行记录与成功率</h2><span className="text-xs text-muted">已复盘 {executionSummary.reviewed} 条 · 命中率 {executionSummary.reviewed ? `${(executionSummary.wins / executionSummary.reviewed * 100).toFixed(1)}%` : '样本不足'} · 累计结果 {executionSummary.pnl >= 0 ? '+' : ''}{executionSummary.pnl}</span></div><div className="mt-2 flex flex-wrap gap-2 text-[11px]">{executionSummary.items.map(item => <span key={item.line_type} className="rounded bg-elevated px-2 py-1">{lines.find(row => row.value === item.line_type)?.label || item.line_type}：{item.reviewed ? `${item.hit_rate}%（${item.reviewed}条）` : '样本不足'} · {item.pnl >= 0 ? '+' : ''}{item.pnl}</span>)}</div><div className="mt-2 overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs"><thead className="text-muted"><tr><th className="p-2">数据线</th><th className="p-2">标的</th><th className="p-2">动作</th><th className="p-2">数量/价格</th><th className="p-2">决策/操作时间</th><th className="p-2">结果</th><th className="p-2">复盘</th></tr></thead><tbody>{executions.map(item => <tr key={item.id} className="border-t border-border/60"><td className="p-2">{lines.find(row => row.value === item.line_type)?.label || item.line_type}</td><td className="p-2 font-mono">{item.symbol}</td><td className="p-2">{item.side}</td><td className="p-2">{item.quantity}{item.price ? ` · ${item.price}` : ''}</td><td className="p-2">{dateTime(item.decision_at)}{item.execution_at ? ` / ${dateTime(item.execution_at)}` : ''}</td><td className="p-2">{item.outcome ? `${item.outcome.result || '—'}${item.outcome.pnl ? ` · ${item.outcome.pnl}` : ''}` : '待复盘'}</td><td className="p-2">{item.outcome ? <span className="text-success">已复盘</span> : executionReviewId === item.id ? <div className="flex min-w-[260px] flex-wrap gap-1"><select value={executionReviewResult} onChange={e => setExecutionReviewResult(e.target.value)} className="rounded border border-border bg-base px-1 py-1"><option value="win">命中/成功</option><option value="loss">未命中/失败</option><option value="flat">持平</option><option value="unknown">未知</option></select><input value={executionReviewPnl} onChange={e => setExecutionReviewPnl(e.target.value)} placeholder="盈亏" className="w-20 rounded border border-border bg-base px-1 py-1" /><button onClick={() => void reviewExecution(item.id)} className="rounded bg-accent px-2 py-1 text-white">保存</button></div> : <button onClick={() => setExecutionReviewId(item.id)} className="rounded border border-accent/60 px-2 py-1 text-accent">录入结果</button>}</td></tr>)}</tbody></table>{executions.length === 0 && <div className="p-4 text-center text-xs text-muted">暂无记录</div>}</div></section>
   </div>
 }

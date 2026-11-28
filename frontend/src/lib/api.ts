@@ -668,6 +668,8 @@ export interface QuantExecutionRecord {
   source: string
   verified: boolean | number
   note: string
+  outcome?: { result?: string; pnl?: string | null; note?: string } | null
+  reviewed_at?: string | null
   created_at: string
 }
 
@@ -3781,6 +3783,9 @@ export const api = {
   },
   quantExecutionCreate: (payload: Omit<QuantExecutionRecord, 'id' | 'created_at'>) =>
     request<{ ok: boolean; id: number; line_type: ExecutionLineType; verified: boolean | number }>('/api/myagent/quant/executions', { method: 'POST', body: JSON.stringify(payload) }),
+  quantExecutionSummary: () => request<{ items: Array<{ line_type: ExecutionLineType; reviewed: number; wins: number; losses: number; hit_rate: number | null; pnl: number }>; reviewed: number; wins: number; pnl: number }>('/api/myagent/quant/executions/summary'),
+  quantExecutionReview: (id: number, outcome: { result: string; pnl?: string | null; note?: string }) =>
+    request<{ ok: boolean; id: number; status: string }>(`/api/myagent/quant/executions/${id}/review`, { method: 'POST', body: JSON.stringify(outcome) }),
 
   // 概念涨幅轮动矩阵: 每列(日期)各自把所有概念按当天涨幅从高到低排序
   rpsRotation: (days: number, kind?: 'concept' | 'industry', level?: number) =>

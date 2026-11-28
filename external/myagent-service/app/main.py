@@ -199,6 +199,11 @@ class QuantExecutionRecordRequest(BaseModel):
     verified: bool = False
     note: str = Field(default="", max_length=1000)
 
+class QuantExecutionReviewRequest(BaseModel):
+    result: str = Field(pattern=r"^(win|loss|flat|unknown|成功|失败|持平|未知)$")
+    pnl: str | None = Field(default=None, max_length=30)
+    note: str = Field(default="", max_length=1000)
+
 SESSION_COOKIE = "myagent_session"
 SESSION_DAYS = 180
 SESSION_MAX_AGE = SESSION_DAYS * 24 * 60 * 60
@@ -897,6 +902,17 @@ def quant_execution_create(req: QuantExecutionRecordRequest):
 @app.get("/api/quant/executions", dependencies=[Depends(require_auth)])
 def quant_execution_list(limit: int = 2000, line_type: str | None = None, symbol: str | None = None):
     return {"items": db.list_quant_executions(limit, line_type, symbol)}
+
+@app.get("/api/quant/executions/summary", dependencies=[Depends(require_auth)])
+def quant_execution_summary():
+    return db.quant_execution_summary()
+
+@app.post("/api/quant/executions/{execution_id}/review", dependencies=[Depends(require_auth)])
+def quant_execution_review(execution_id: int, req: QuantExecutionReviewRequest):
+    outcome = req.model_dump()
+    if not db.review_quant_execution(execution_id, outcome):
+        raise HTTPException(status_code=404, detail="执行记录不存在或已经复盘")
+    return {"ok": True, "id": execution_id, "status": "已复盘"}
 
 
 @app.get("/api/quant/portfolio/minute/{symbol}", dependencies=[Depends(require_auth)])

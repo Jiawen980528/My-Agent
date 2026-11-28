@@ -172,6 +172,8 @@ def init_db():
             source TEXT NOT NULL DEFAULT 'manual',
             verified INTEGER NOT NULL DEFAULT 0,
             note TEXT NOT NULL DEFAULT '',
+            outcome TEXT,
+            reviewed_at TEXT,
             created_at TEXT NOT NULL,
             FOREIGN KEY(prediction_id) REFERENCES quant_prediction_snapshots(id) ON DELETE SET NULL
         );
@@ -188,6 +190,12 @@ def init_db():
         c.execute("INSERT OR IGNORE INTO schema_migrations VALUES(3,?)", (utc_now(),))
         c.execute("INSERT OR IGNORE INTO schema_migrations VALUES(4,?)", (utc_now(),))
         c.execute("INSERT OR IGNORE INTO schema_migrations VALUES(5,?)", (utc_now(),))
+        execution_columns = {row[1] for row in c.execute("PRAGMA table_info(quant_execution_records)").fetchall()}
+        if "outcome" not in execution_columns:
+            c.execute("ALTER TABLE quant_execution_records ADD COLUMN outcome TEXT")
+        if "reviewed_at" not in execution_columns:
+            c.execute("ALTER TABLE quant_execution_records ADD COLUMN reviewed_at TEXT")
+        c.execute("INSERT OR IGNORE INTO schema_migrations VALUES(6,?)", (utc_now(),))
 
 def log_event(level,event,details="",task_id=None,actor="system"):
     with session() as c: c.execute("INSERT INTO audit_logs(level,event,details,task_id,actor,created_at) VALUES(?,?,?,?,?,?)",(level,event,str(details)[:4000],task_id,actor,utc_now()))
@@ -390,7 +398,43 @@ def list_quant_executions(limit=2000, line_type=None, symbol=None):
     clause = (" WHERE " + " AND ".join(where)) if where else ""
     with session() as c:
         rows = c.execute("SELECT * FROM quant_execution_records" + clause + " ORDER BY id DESC LIMIT ?", (*params, max(1, min(int(limit), 5000)))).fetchall()
-        return [dict(row) for row in rows]
+        result = []
+        for row in rows:
+            item = dict(row)
+            if item.get("outcome"):
+                try: item["outcome"] = json.loads(item["outcome"])
+                except (TypeError, ValueError): pass
+            result.append(item)
+        return result
+
+def review_quant_execution(execution_id, outcome):
+    with session() as c:
+        cur = c.execute(
+            "UPDATE quant_execution_records SET outcome=?, reviewed_at=? WHERE id=? AND reviewed_at IS NULL",
+            (json.dumps(outcome or {}, ensure_ascii=False, default=str), utc_now(), int(execution_id)),
+        )
+        return cur.rowcount == 1
+
+def quant_execution_summary():
+    with session() as c:
+        rows = c.execute("SELECT line_type,outcome FROM quant_execution_records WHERE outcome IS NOT NULL").fetchall()
+    groups = {}
+    for row in rows:
+        try: outcome = json.loads(row["outcome"] or "{}")
+        except (TypeError, ValueError): outcome = {}
+        group = groups.setdefault(row["line_type"], {"line_type": row["line_type"], "reviewed": 0, "wins": 0, "losses": 0, "pnl": 0.0})
+        group["reviewed"] += 1
+        result = str(outcome.get("result") or "").lower()
+        if result in {"win", "hit", "成功", "命中", "盈利"}: group["wins"] += 1
+        if result in {"loss", "miss", "失败", "未命中", "亏损"}: group["losses"] += 1
+        try: group["pnl"] += float(outcome.get("pnl") or 0)
+        except (TypeError, ValueError): pass
+    for group in groups.values():
+        group["hit_rate"] = round(group["wins"] / group["reviewed"] * 100, 2) if group["reviewed"] else None
+        group["pnl"] = round(group["pnl"], 2)
+    return {"items": list(groups.values()), "reviewed": sum(item["reviewed"] for item in groups.values()),
+            "wins": sum(item["wins"] for item in groups.values()),
+            "pnl": round(sum(item["pnl"] for item in groups.values()), 2)}
 
 def upsert_quant_research_pool(symbol, name, theme="", sub_theme="", role="观察", logic="", evidence_source="", focus_level="普通"):
     now = utc_now()
