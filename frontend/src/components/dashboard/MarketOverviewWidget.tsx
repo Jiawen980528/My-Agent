@@ -290,11 +290,11 @@ export function MarketOverviewWidget({ data, tradeDate }: { data: OverviewMarket
             <b>{selected.name} · 分时走势</b>
             <span className="text-[10px] text-muted">{chartRows.length ? `${chartRows.length}根分钟K · 可缩放` : minute.isLoading ? '读取中…' : '暂无分钟数据'}</span>
           </div>
-          {chartRows.length ? <EChartsIntraday data={chartRows} assetType="index" height={300} date={minute.data?.date ?? undefined} showLimitLines={false} showAvgLine={hasLeadingLine} averagePrices={hasLeadingLine ? leadingPrices : undefined} averageLabel={hasLeadingLine ? '领先' : '均价'} /> : <div className="flex h-[300px] items-center justify-center text-xs text-muted">{minute.isLoading ? <><RefreshCw className="mr-1 h-3 w-3 animate-spin" />正在读取分钟走势…</> : '当前没有可用的分钟数据，请检查分钟数据源和交易日期'}</div>}
+          {chartRows.length ? <EChartsIntraday data={chartRows} assetType="index" height={300} date={minute.data?.date ?? undefined} showLimitLines={false} showAvgLine={hasLeadingLine} averagePrices={hasLeadingLine ? leadingPrices : undefined} averageLabel="题材/等权" /> : <div className="flex h-[300px] items-center justify-center text-xs text-muted">{minute.isLoading ? <><RefreshCw className="mr-1 h-3 w-3 animate-spin" />正在读取分钟走势…</> : '当前没有可用的分钟数据，请检查分钟数据源和交易日期'}</div>}
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted">
             <span>当前来源：{sourceText}</span>
             <span>最后时间：{chartRows.at(-1)?.datetime ?? '—'}</span>
-            <span className={hasLeadingLine ? 'text-warning' : 'text-muted'}>领先线：{hasLeadingLine ? `全市场等权代理 · 覆盖 ${minute.data?.leading_coverage ?? 0} 只` : '当前覆盖不足，未生成'}</span>
+            <span className={hasLeadingLine ? 'text-warning' : 'text-muted'}>题材/等权线：{hasLeadingLine ? `全市场真实快照等权参考 · 覆盖 ${minute.data?.leading_coverage ?? 0} 只` : '当前覆盖不足，未生成'}</span>
             <span className="text-warning">非交易时段请勿将历史曲线当作实时行情</span>
           </div>
         </div>
