@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { MiniIntraday } from '@/components/stock-table/MiniIntraday'
+import { StockPreviewDialog } from '@/components/StockPreviewDialog'
 import type { MinuteKlineRow } from '@/lib/api'
 
 const API = '/quant/api/myagent/quant'
@@ -134,6 +135,7 @@ export function HoldingsWidget() {
   const [sector, setSector] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [preview, setPreview] = useState<{ symbol: string; name?: string } | null>(null)
   const [sort, setSort] = useState<'manual' | 'pctAsc' | 'pctDesc' | 'profitAsc' | 'profitDesc'>('manual')
 
   const openForm = (item?: Holding) => {
@@ -174,7 +176,7 @@ export function HoldingsWidget() {
   })
   return <section className="h-full overflow-auto rounded-card border border-border bg-surface p-3 text-foreground">
     <div className="flex items-center justify-between gap-2">
-      <div><h2 className="text-xs font-semibold">持仓涨跌</h2><p className="mt-0.5 text-[10px] text-muted">MyAgent 手工记录 · 公开行情约 30 秒刷新</p></div>
+      <div><h2 className="text-xs font-semibold">我的个股</h2><p className="mt-0.5 text-[10px] text-muted">实时价格、迷你分时和盈亏 · 点击个股查看完整行情</p></div>
       <div className="flex gap-1"><select aria-label="持仓排序" value={sort} onChange={e => setSort(e.target.value as typeof sort)} className="rounded-btn border border-border bg-base px-1 py-1 text-[10px]"><option value="manual">原顺序</option><option value="pctAsc">涨幅升序</option><option value="pctDesc">涨幅降序</option><option value="profitAsc">盈亏升序</option><option value="profitDesc">盈亏降序</option></select>
       <button type="button" onClick={() => editing ? setEditing(false) : openForm()} className="shrink-0 rounded-btn border border-border px-2 py-1 text-[11px] text-accent">{editing ? '取消' : '录入持仓'}</button></div>
     </div>
@@ -190,12 +192,16 @@ export function HoldingsWidget() {
     {holdings.isLoading && <p className="mt-3 text-xs text-muted">加载持仓…</p>}
     {holdings.error && <p className="mt-3 text-xs text-danger">{(holdings.error as Error).message}</p>}
     {!rows.length && !holdings.isLoading && !holdings.error && <p className="mt-4 text-xs text-muted">暂无持仓记录。点击“录入持仓”后会显示价格、涨跌和浮盈亏。</p>}
-    {rows.map(x => <button key={x.symbol} type="button" onClick={() => openForm(x)} className="mt-2 grid w-full grid-cols-[minmax(0,1fr)_112px_auto_auto] items-center gap-2 border-t border-border pt-2 text-left text-xs hover:text-accent">
+    {rows.map(x => <div key={x.symbol} className="mt-2 grid w-full grid-cols-[minmax(0,1fr)_112px_auto_auto_auto] items-center gap-2 border-t border-border pt-2 text-left text-xs">
+      <button type="button" onClick={() => setPreview({ symbol: x.symbol, name: x.name })} className="min-w-0 text-left hover:text-accent">
       <span className="min-w-0"><b className="block truncate">{x.name} <span className="font-normal text-muted">{x.symbol}</span></b><span className="text-[10px] text-muted">{x.sector || '待绑定'} · {x.quantity} 股 · 成本 {Number(x.cost).toFixed(2)}</span></span>
+      </button>
       <span className="w-28 overflow-hidden"><MiniIntraday rows={minuteRows(minute.data, x.symbol)} prevClose={x.price != null && x.pct != null ? Number(x.price) / (1 + Number(x.pct) / 100) : null} changePct={x.pct != null ? Number(x.pct) / 100 : null} width={112} height={44} volume /><small className="block truncate text-[9px] text-muted">{minute.data?.source || (minute.isLoading ? '分时读取中…' : '暂无真实分时')}</small></span>
       <span className="text-right"><b className="block">{x.price ? Number(x.price).toFixed(2) : '—'}</b><span className={Number(x.pct) >= 0 ? 'text-danger' : 'text-success'}>{signed(x.pct)}%</span></span>
       <span className={`w-20 text-right ${Number(x.profit) >= 0 ? 'text-danger' : 'text-success'}`}>{x.price ? signed(x.profit) : '—'}<small className="block text-[10px]">{x.price ? `${signed(x.profit_pct)}%` : '暂无报价'}</small></span>
-    </button>)}
+      <button type="button" onClick={() => openForm(x)} className="rounded border border-border px-1.5 py-1 text-[10px] text-muted hover:text-accent">编辑</button>
+    </div>)}
+    <StockPreviewDialog symbol={preview?.symbol ?? null} name={preview?.name} onClose={() => setPreview(null)} onNavigate={(symbol, name) => setPreview({ symbol, name })} />
     <p className="mt-2 text-[10px] text-muted">持仓需手工录入；当前未连接券商账户。<Link to="/portfolio-terminal" className="text-accent">打开持仓终端</Link></p>
   </section>
 }
