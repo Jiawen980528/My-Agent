@@ -20,6 +20,8 @@ type RecommendationSnapshot = { id: number; period: string; status: '待复盘' 
 type PaperSummaryRow = { account: string; name: string; status: 'active' | 'frozen'; total: number; cash: number; market_value: number; total_pnl: number; pnl_pct?: number | null; rounds: number; win_rate: number; profit_loss_ratio?: number | null; max_drawdown?: number | null; nav?: Array<{ date: string; nav: number }>; live_total?: number | null; live_pnl_pct?: number | null; estimating?: boolean }
 type AIConfig = { api_key_configured?: boolean; model?: string }
 type LegacySummary = { available?: boolean; label?: string; recommendations?: { records?: number; paper_status?: Record<string, number> }; reviews?: { days?: number }; research_pool?: { items?: number }; ai_reports?: { count?: number }; warnings?: string[] }
+type QuantPrediction = { id: number; target_kind: string; target_key: string; target_name: string; cutoff_at: string; horizon: string; generated_at: string; model_name: string; status: string; prediction?: { text?: string }; source_manifest?: { declared?: string } }
+type QuantExecution = { id: number; line_type: 'ordinary_simulation' | 'shadow' | 'real'; symbol: string; side: string; decision_at: string }
 
 async function getJson<T>(url: string): Promise<T> {
   const response = await fetch(url, { credentials: 'include' })
@@ -222,6 +224,16 @@ export function RecommendationWidget() {
     queryFn: () => getJson<LegacySummary>(`${API}/legacy-summary`),
     refetchInterval: 180_000,
   })
+  const quantPredictions = useQuery({
+    queryKey: ['myagent-quant-predictions-dashboard'],
+    queryFn: () => getJson<{ items: QuantPrediction[] }>(`${API}/predictions?limit=20`),
+    refetchInterval: 30_000,
+  })
+  const quantExecutions = useQuery({
+    queryKey: ['myagent-quant-executions-dashboard'],
+    queryFn: () => getJson<{ items: QuantExecution[] }>(`${API}/executions?limit=50`),
+    refetchInterval: 30_000,
+  })
   const holdingCodes = new Set((holdings.data?.items || []).map(item => String(item.symbol).replace(/\D/g, '')))
   const items = (snapshots.data?.items || []).filter(snapshot =>
     holdingCodes.size > 0 && snapshot.symbols.some(symbol => holdingCodes.has(String(symbol).replace(/\D/g, ''))),
@@ -239,13 +251,14 @@ export function RecommendationWidget() {
       ? `初步观察上涨率 ${reviewedRate!.toFixed(1)}%（${reviewedPositive}/${reviewedValues.length}，样本偏少）`
       : '成功率：样本不足（先保存推荐并完成真实复盘）'
   return <section className="h-full overflow-auto rounded-card border border-border bg-surface p-3 text-foreground">
-    <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-xs font-semibold">我的持仓提醒 / 预测复盘</h2><p className="mt-0.5 text-[10px] text-muted">只显示涉及当前手工持仓的快照 · 约 30 秒刷新</p></div><div className="flex items-center gap-2 text-[11px]"><Link to="/decision-guide" className="text-accent hover:underline">打开持仓推演</Link><Link to="/recommendations" className="text-muted hover:text-accent hover:underline">个股研究/推荐</Link></div></div>
-    <div className="mt-2 flex flex-wrap gap-2 text-[10px]"><span className="rounded bg-accent/10 px-2 py-1 text-accent">待复盘 {pending.length}</span><span className="rounded bg-elevated px-2 py-1 text-muted">已记录 {items.length}</span><span className={`rounded px-2 py-1 ${ai.data?.api_key_configured ? 'bg-accent/10 text-accent' : 'bg-warning/10 text-warning'}`}>AI {ai.data?.api_key_configured ? '可用' : '未配置'}</span><span className={`rounded px-2 py-1 ${reviewedValues.length >= 10 ? 'bg-bull/10 text-bull' : 'bg-warning/10 text-warning'}`}>推荐复盘：{reviewMetric}{reviewedAverage != null ? ` · 均值 ${reviewedAverage >= 0 ? '+' : ''}${reviewedAverage.toFixed(2)}%` : ''}</span><span className={`rounded px-2 py-1 ${paperAccount?.rounds ? 'bg-accent/10 text-accent' : 'bg-warning/10 text-warning'}`}>模拟盘胜率：{paperAccount?.rounds ? `${Number(paperAccount.win_rate).toFixed(1)}%（${paperAccount.rounds} 回合）` : '样本不足'}</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-xs font-semibold">我的持仓提醒 / 预测复盘</h2><p className="mt-0.5 text-[10px] text-muted">持仓推荐与历史截点预测分开统计 · 约 30 秒刷新</p></div><div className="flex items-center gap-2 text-[11px]"><Link to="/prediction-lab" className="text-accent hover:underline">打开预测复盘</Link><Link to="/decision-guide" className="text-accent hover:underline">持仓推演</Link><Link to="/recommendations" className="text-muted hover:text-accent hover:underline">个股/ETF推荐</Link></div></div>
+    <div className="mt-2 flex flex-wrap gap-2 text-[10px]"><span className="rounded bg-accent/10 px-2 py-1 text-accent">待复盘 {pending.length + (quantPredictions.data?.items || []).filter(item => item.status !== '已复盘').length}</span><span className="rounded bg-elevated px-2 py-1 text-muted">旧推荐 {items.length} · 新预测 {quantPredictions.data?.items?.length ?? 0}</span><span className={`rounded px-2 py-1 ${ai.data?.api_key_configured ? 'bg-accent/10 text-accent' : 'bg-warning/10 text-warning'}`}>AI {ai.data?.api_key_configured ? '可用' : '未配置'}</span><span className={`rounded px-2 py-1 ${reviewedValues.length >= 10 ? 'bg-bull/10 text-bull' : 'bg-warning/10 text-warning'}`}>推荐复盘：{reviewMetric}{reviewedAverage != null ? ` · 均值 ${reviewedAverage >= 0 ? '+' : ''}${reviewedAverage.toFixed(2)}%` : ''}</span><span className={`rounded px-2 py-1 ${paperAccount?.rounds ? 'bg-accent/10 text-accent' : 'bg-warning/10 text-warning'}`}>模拟盘胜率：{paperAccount?.rounds ? `${Number(paperAccount.win_rate).toFixed(1)}%（${paperAccount.rounds} 回合）` : '样本不足'}</span></div>
     {snapshots.isLoading && <p className="mt-3 text-xs text-muted">读取推荐记录…</p>}
     {snapshots.error && <p className="mt-3 text-xs text-danger">推荐记录暂不可用：{(snapshots.error as Error).message}</p>}
     {legacy.data?.available && <div className="mt-2 rounded border border-warning/30 bg-warning/5 p-2 text-[10px]"><div className="flex items-center justify-between gap-2"><b className="text-warning">{legacy.data.label || '历史归档（只读）'}</b><span className="text-muted">不启用旧模拟逻辑</span></div><div className="mt-1 text-muted">历史推荐 {legacy.data.recommendations?.records ?? 0} 条 · 模拟触发 {legacy.data.recommendations?.paper_status?.submitted ?? 0} 次 · 复盘 {legacy.data.reviews?.days ?? 0} 天 · 研究池 {legacy.data.research_pool?.items ?? 0} 条</div>{legacy.data.warnings?.some(item => item.includes('异常口径')) && <div className="mt-1 text-warning">⚠ 历史复盘成功率口径异常，当前仅作参考</div>}</div>}
     {!snapshots.isLoading && !holdings.isLoading && !snapshots.error && !items.length && <p className="mt-3 text-xs text-muted">当前没有涉及持仓的推荐快照；全市场候选请前往“个股研究/推荐”，不会把非持仓候选混入看板。</p>}
     <div className="mt-2 grid gap-1.5">{items.slice(0, 3).map(item => <div key={item.id} className="rounded border border-border/70 bg-base/40 p-2 text-[10px]"><div className="flex justify-between gap-2"><b>{item.period}</b><span className={item.status === '待复盘' ? 'text-warning' : 'text-bull'}>{item.status}</span></div><div className="mt-1 text-muted">{item.generated_at} · {item.symbols.join('、')}</div><div className="mt-1 text-muted">有效至 {item.valid_until}</div></div>)}</div>
+    <div className="mt-2 border-t border-border pt-2"><div className="flex items-center justify-between"><b className="text-[11px]">历史截点预测</b><span className="text-[10px] text-muted">执行记录 {quantExecutions.data?.items?.length ?? 0} 条</span></div>{quantPredictions.isError && <p className="mt-1 text-[10px] text-warning">新预测接口暂不可用，旧推荐记录仍保留。</p>}{(quantPredictions.data?.items || []).slice(0, 3).map(item => <div key={item.id} className="mt-1.5 rounded border border-accent/20 bg-accent/5 p-2 text-[10px]"><div className="flex justify-between gap-2"><b>{item.target_name || item.target_key}</b><span className={item.status === '已复盘' ? 'text-bull' : 'text-warning'}>{item.status}</span></div><div className="mt-1 text-muted">截点 {item.cutoff_at} · {item.horizon} · {item.model_name}</div><div className="mt-1 truncate text-secondary">{item.prediction?.text || '待填写预测结论'}</div></div>)}</div>
   </section>
 }
 
