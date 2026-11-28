@@ -1,1 +1,7 @@
 @import '../../app.wxss';
+.title { font-size: 17px; font-weight: 700; display: block; margin-bottom: 8px; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; color: #60a5fa; font-size: 12px; }
+.stats text { background: #202536; padding: 6px 8px; border-radius: 6px; }
+.execution { border-top: 1px solid #2a3040; padding: 10px 0; }
+.execution:first-of-type { margin-top: 8px; }
+.success { color: #34d399; display: block; margin-top: 6px; font-size: 12px; }
