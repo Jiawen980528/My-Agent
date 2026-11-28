@@ -4,7 +4,7 @@ Page({
   onShow() { this.load() },
   load() {
     this.setData({ error: '' })
-    request('/api/quant/recommendation-snapshots?limit=50')
+    request('/quant/recommendation-snapshots?limit=50')
       .then(data => this.setData({ items: data.items || [] }))
       .catch(error => this.setData({ error: error.message || '推荐记录暂不可用' }))
   },

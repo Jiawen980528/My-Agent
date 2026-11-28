@@ -5,9 +5,9 @@ Page({
   load() {
     this.setData({ error: '' })
     Promise.all([
-      request('/api/quant/predictions?limit=50'),
-      request('/api/quant/executions?limit=50'),
-      request('/api/quant/executions/summary'),
+      request('/quant/predictions?limit=50'),
+      request('/quant/executions?limit=50'),
+      request('/quant/executions/summary'),
     ]).then(([predictions, executions, summary]) => this.setData({
       items: predictions.items || [], executions: executions.items || [],
       summary: { ...summary, hitRate: summary.reviewed ? (summary.wins / summary.reviewed * 100).toFixed(1) : '—' },
@@ -19,7 +19,7 @@ Page({
       const result = ['win', 'loss', 'flat', 'unknown'][action.tapIndex]
       wx.showModal({ title: '录入实际盈亏', editable: true, placeholderText: '可选，例如 35.6', success: modal => {
         if (!modal.confirm) return
-        request(`/api/quant/executions/${id}/review`, { method: 'POST', data: { result, pnl: modal.content || null, note: '小程序人工复盘' } })
+        request(`/quant/executions/${id}/review`, { method: 'POST', data: { result, pnl: modal.content || null, note: '小程序人工复盘' } })
           .then(() => { wx.showToast({ title: '已保存' }); this.load() })
           .catch(error => wx.showToast({ title: error.message || '保存失败', icon: 'none' }))
       } })
@@ -31,7 +31,7 @@ Page({
       const result = ['hit', 'miss', 'flat', 'unknown'][action.tapIndex]
       wx.showModal({ title: '录入实际价格（可选）', editable: true, placeholderText: '例如 1.285', success: modal => {
         if (!modal.confirm) return
-        request(`/api/quant/predictions/${id}/review`, { method: 'POST', data: { actual_result: { result, observed_at: new Date().toISOString(), observed_price: modal.content || null, note: '小程序人工复盘' } } })
+        request(`/quant/predictions/${id}/review`, { method: 'POST', data: { actual_result: { result, observed_at: new Date().toISOString(), observed_price: modal.content || null, note: '小程序人工复盘' } } })
           .then(() => { wx.showToast({ title: '已保存' }); this.load() })
           .catch(error => wx.showToast({ title: error.message || '保存失败', icon: 'none' }))
       } })
