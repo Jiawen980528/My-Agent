@@ -12,6 +12,7 @@ describe('primary navigation', () => {
       '/portfolio-terminal',
       '/decision-guide',
       '/recommendations',
+      '/prediction-lab',
       '/myagent-quant',
     ])
   })
