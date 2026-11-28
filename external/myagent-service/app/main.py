@@ -824,6 +824,10 @@ def quant_prediction_create(req: QuantPredictionSnapshotRequest):
 def quant_prediction_list(limit: int = 2000, target_kind: str | None = None, target_key: str | None = None):
     return {"items": db.list_quant_predictions(limit, target_kind, target_key)}
 
+@app.get("/api/quant/predictions/summary", dependencies=[Depends(require_auth)])
+def quant_prediction_summary():
+    return db.quant_prediction_summary()
+
 @app.post("/api/quant/prediction-context", dependencies=[Depends(require_auth)])
 def quant_prediction_context(req: QuantPredictionContextRequest):
     """Freeze only information that was available at the requested cutoff.

@@ -364,6 +364,26 @@ def list_quant_predictions(limit=2000, target_kind=None, target_key=None):
         rows = c.execute("SELECT * FROM quant_prediction_snapshots" + clause + " ORDER BY id DESC LIMIT ?", (*params, max(1, min(int(limit), 5000)))).fetchall()
         return [_prediction_row(row) for row in rows]
 
+def quant_prediction_summary():
+    with session() as c:
+        rows = c.execute("SELECT target_kind,actual_result FROM quant_prediction_snapshots WHERE actual_result IS NOT NULL").fetchall()
+    items = {}
+    for row in rows:
+        try: result = json.loads(row["actual_result"] or "{}").get("result", "unknown")
+        except (TypeError, ValueError): result = "unknown"
+        group = items.setdefault(row["target_kind"], {"target_kind": row["target_kind"], "reviewed": 0, "hits": 0, "misses": 0, "flat": 0})
+        group["reviewed"] += 1
+        result = str(result).lower()
+        if result in {"win", "hit", "success", "命中", "成功"}: group["hits"] += 1
+        elif result in {"loss", "miss", "failure", "未命中", "失败"}: group["misses"] += 1
+        elif result in {"flat", "tie", "持平"}: group["flat"] += 1
+    for group in items.values():
+        group["hit_rate"] = round(group["hits"] / group["reviewed"] * 100, 2) if group["reviewed"] else None
+    reviewed = sum(item["reviewed"] for item in items.values())
+    hits = sum(item["hits"] for item in items.values())
+    return {"items": list(items.values()), "reviewed": reviewed, "hits": hits,
+            "hit_rate": round(hits / reviewed * 100, 2) if reviewed else None}
+
 def get_quant_prediction(prediction_id):
     with session() as c:
         return _prediction_row(c.execute("SELECT * FROM quant_prediction_snapshots WHERE id=?", (int(prediction_id),)).fetchone())

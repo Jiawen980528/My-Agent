@@ -77,3 +77,19 @@ def test_execution_review_summary_is_separated_by_data_line(monkeypatch, tmp_pat
     assert by_line["shadow"]["pnl"] == 12.5
     assert by_line["ordinary_simulation"]["hit_rate"] == 0.0
     assert by_line["ordinary_simulation"]["pnl"] == -4.0
+
+
+def test_prediction_summary_separates_accuracy_from_execution_pnl(monkeypatch, tmp_path):
+    _use_temp_db(monkeypatch, tmp_path)
+    for key, result in (("159558.SZ", "hit"), ("588080.SH", "miss"), ("000938.SZ", "flat")):
+        prediction_id = db.save_quant_prediction(
+            target_kind="stock", target_key=key, target_name=key,
+            cutoff_at="2026-11-28T09:30:00+08:00", horizon="次日收盘",
+            generated_at="2026-11-28T09:30:00+08:00", model_name="test", model_version="1",
+            source_manifest={}, input_snapshot={}, prediction={"text": "test"},
+        )
+        assert db.review_quant_prediction(prediction_id, {"result": result}) is True
+    summary = db.quant_prediction_summary()
+    assert summary["reviewed"] == 3
+    assert summary["hits"] == 1
+    assert summary["hit_rate"] == 33.33

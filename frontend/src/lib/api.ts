@@ -3769,6 +3769,7 @@ export const api = {
   },
   quantPredictionCreate: (payload: Omit<QuantPredictionSnapshot, 'id' | 'status' | 'actual_result' | 'reviewed_at' | 'created_at'>) =>
     request<{ ok: boolean; id: number; status: string }>('/api/myagent/quant/predictions', { method: 'POST', body: JSON.stringify(payload) }),
+  quantPredictionSummary: () => request<{ items: Array<{ target_kind: PredictionTargetKind; reviewed: number; hits: number; misses: number; flat: number; hit_rate: number | null }>; reviewed: number; hits: number; hit_rate: number | null }>('/api/myagent/quant/predictions/summary'),
   quantPredictionReview: (id: number, actual_result: Record<string, unknown>) =>
     request<{ ok: boolean; id: number; status: string }>(`/api/myagent/quant/predictions/${id}/review`, { method: 'POST', body: JSON.stringify({ actual_result }) }),
   quantPredictionContext: (payload: { target_kind: string; target_key: string; cutoff_at: string }) =>
