@@ -25,4 +25,16 @@ Page({
       } })
     } })
   },
+  reviewPrediction(event) {
+    const id = event.currentTarget.dataset.id
+    wx.showActionSheet({ itemList: ['命中', '未命中', '持平', '未知'], success: action => {
+      const result = ['hit', 'miss', 'flat', 'unknown'][action.tapIndex]
+      wx.showModal({ title: '录入实际价格（可选）', editable: true, placeholderText: '例如 1.285', success: modal => {
+        if (!modal.confirm) return
+        request(`/api/quant/predictions/${id}/review`, { method: 'POST', data: { actual_result: { result, observed_at: new Date().toISOString(), observed_price: modal.content || null, note: '小程序人工复盘' } } })
+          .then(() => { wx.showToast({ title: '已保存' }); this.load() })
+          .catch(error => wx.showToast({ title: error.message || '保存失败', icon: 'none' }))
+      } })
+    } })
+  },
 })
