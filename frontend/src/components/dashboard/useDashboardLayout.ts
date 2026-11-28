@@ -26,18 +26,17 @@ export function useDashboardLayout(): {
     const normalized = normalizeDashboardLayout(prefs?.dashboard_layout ?? undefined)
     // 版本升级迁移：旧布局可能只有指数/KPI，导致新版看盘能力一直藏在“添加窗口”里。
     // 只补缺失的核心窗口，不覆盖用户已保存的坐标、尺寸和其他自定义窗口。
-    const next = [...normalized]
+    // 看板首页只承担“市场 + 我的个股”监控。暗黑模拟盘和大而全的持仓工作区
+    // 仍保留在各自页面，但不再自动塞进首页，避免首页被个人模拟内容淹没。
+    const next = normalized.filter(item => !['paper-summary', 'portfolio-monitor'].includes(item.t))
     if (!next.some(item => item.t === 'market-overview')) {
       next.push({ i: 'market-overview', t: 'market-overview', x: 0, y: 0, w: 12, h: 16 })
     }
-    if (!next.some(item => item.t === 'portfolio-monitor')) {
-      next.push({ i: 'portfolio-monitor', t: 'portfolio-monitor', x: 0, y: 0, w: 12, h: 24 })
+    if (!next.some(item => item.t === 'holdings')) {
+      next.push({ i: 'holdings', t: 'holdings', x: 0, y: 0, w: 4, h: 12 })
     }
     if (!next.some(item => item.t === 'recommendations')) {
       next.push({ i: 'recommendations', t: 'recommendations', x: 0, y: 0, w: 6, h: 12 })
-    }
-    if (!next.some(item => item.t === 'paper-summary')) {
-      next.push({ i: 'paper-summary', t: 'paper-summary', x: 0, y: 0, w: 12, h: 10 })
     }
     if (!next.some(item => item.t === 'page-panel' && item.p?.path === '/decision-guide')) {
       next.push({ i: 'page-panel-decision-guide', t: 'page-panel', x: 0, y: 0, w: 12, h: 18, p: { path: '/decision-guide' } })
