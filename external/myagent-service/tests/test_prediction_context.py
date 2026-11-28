@@ -51,3 +51,29 @@ def test_prediction_context_does_not_substitute_current_data_for_board_name(monk
     assert result["bars"] == []
     assert result["source"] == "unavailable"
     assert any("未用当前数据替代" in warning for warning in result["warnings"])
+
+
+def test_execution_review_summary_is_separated_by_data_line(monkeypatch, tmp_path):
+    _use_temp_db(monkeypatch, tmp_path)
+    shadow_id = db.save_quant_execution(
+        line_type="shadow", prediction_id=None, symbol="159558.SZ", side="t_sell", quantity=100,
+        decision_at="2026-11-28T09:30:00+08:00", execution_at=None, price="1.20", fee=None,
+        slippage_bps=None, source="test", verified=False, note="shadow",
+    )
+    ordinary_id = db.save_quant_execution(
+        line_type="ordinary_simulation", prediction_id=None, symbol="588080.SH", side="buy", quantity=100,
+        decision_at="2026-11-28T09:31:00+08:00", execution_at=None, price="1.30", fee=None,
+        slippage_bps=None, source="test", verified=False, note="ordinary",
+    )
+    assert db.review_quant_execution(shadow_id, {"result": "win", "pnl": "12.5"}) is True
+    assert db.review_quant_execution(shadow_id, {"result": "loss", "pnl": "-99"}) is False
+    assert db.review_quant_execution(ordinary_id, {"result": "loss", "pnl": "-4"}) is True
+
+    summary = db.quant_execution_summary()
+    by_line = {item["line_type"]: item for item in summary["items"]}
+    assert summary["reviewed"] == 2
+    assert summary["wins"] == 1
+    assert by_line["shadow"]["hit_rate"] == 100.0
+    assert by_line["shadow"]["pnl"] == 12.5
+    assert by_line["ordinary_simulation"]["hit_rate"] == 0.0
+    assert by_line["ordinary_simulation"]["pnl"] == -4.0
