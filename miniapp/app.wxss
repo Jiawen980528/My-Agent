@@ -5,3 +5,7 @@ page { background: #0f1117; color: #f3f4f6; font-size: 28rpx; }
 .accent { color: #60a5fa; }
 .row { display: flex; justify-content: space-between; align-items: center; }
 button { background: #2563eb; color: white; margin-top: 20rpx; }
+.error { display: block; color: #ff6b6b; font-size: 24rpx; margin-top: 12rpx; }
+.success { display: block; color: #4dd39a; font-size: 24rpx; margin-top: 12rpx; }
+.buttons { display: flex; gap: 12rpx; }
+input { box-sizing: border-box; width: 100%; margin-top: 16rpx; padding: 12rpx; border: 1rpx solid #303544; border-radius: 8rpx; background: #0f1117; color: #fff; }

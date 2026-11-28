@@ -1,5 +1,18 @@
 const app = getApp()
 function request(path, options = {}) {
-  return new Promise((resolve, reject) => wx.request({ url: `${app.globalData.apiBase}${path}`, credentials: 'include', ...options, success: res => res.statusCode >= 200 && res.statusCode < 300 ? resolve(res.data) : reject(new Error(res.data?.detail || `请求失败 ${res.statusCode}`)), fail: reject }))
+  const header = Object.assign({}, options.header || {})
+  const token = app.globalData.getToken()
+  if (token) header['X-Admin-Token'] = token
+  return new Promise((resolve, reject) => wx.request({
+    url: `${app.globalData.apiBase}${path}`,
+    ...options,
+    header,
+    success: res => {
+      if (res.statusCode >= 200 && res.statusCode < 300) resolve(res.data)
+      else if (res.statusCode === 401) reject(Object.assign(new Error('需要先配置访问令牌'), { code: 401 }))
+      else reject(new Error(res.data?.detail || `请求失败 ${res.statusCode}`))
+    },
+    fail: reject,
+  }))
 }
 module.exports = { request }
