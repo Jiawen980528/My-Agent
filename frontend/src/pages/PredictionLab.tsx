@@ -27,6 +27,7 @@ export function PredictionLab() {
   const [line, setLine] = useState<ExecutionLineType>('shadow')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [aiBusy, setAiBusy] = useState(false)
   const [reviewId, setReviewId] = useState<number | null>(null)
   const [reviewText, setReviewText] = useState('')
 
@@ -53,6 +54,20 @@ export function PredictionLab() {
       setMessage('预测快照已保存，未使用未来真实数据'); setPrediction(''); await load()
     } catch (error) { setMessage(error instanceof Error ? error.message : '预测快照保存失败') }
     finally { setBusy(false) }
+  }
+  const generateAI = async () => {
+    if (!target.trim()) { setMessage('先输入预测对象'); return }
+    setAiBusy(true); setMessage('AI正在按历史截点生成草稿…')
+    try {
+      const response = await fetch('/quant/api/myagent/chat', {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: `请做一份严格的历史截点研究预测草稿。对象类型：${labelOf(kind)}；对象：${target.trim()} ${targetName.trim()}; 截止时间：${cutoff}; 预测周期：${horizon}。只能使用截止时间之前已经可获得的行情、板块、资金、新闻和外围数据；未来新闻只能写成概率情景，不能把未来真实结果当作输入。请输出：方向（上涨/震荡/下跌/无法判断）、预测区间或条件、关键支撑压力、量价和板块依据、风险失效条件、数据缺失项、置信度。不要给出自动下单指令，数据不足就明确写不足。` }),
+      })
+      const body = await response.json() as { reply?: string; detail?: string }
+      if (!response.ok) throw new Error(body.detail || `AI请求失败 ${response.status}`)
+      setPrediction(body.reply || 'AI未返回可保存的预测文本'); setMessage('AI草稿已填入，请核对后再保存预测快照')
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'AI预测生成失败') }
+    finally { setAiBusy(false) }
   }
   const addExecution = async () => {
     if (!target.trim()) { setMessage('先填写标的代码'); return }
@@ -91,7 +106,7 @@ export function PredictionLab() {
         </div>
         <label className="mt-2 block text-xs text-muted">预测结论/依据（可先保存空白，待AI或你补充）<textarea value={prediction} onChange={e => setPrediction(e.target.value)} rows={3} placeholder="方向、区间、情景、支撑压力、失效条件……" className="mt-1 w-full rounded border border-border bg-base p-2 text-foreground" /></label>
         <label className="mt-2 block text-xs text-muted">数据来源说明<input value={source} onChange={e => setSource(e.target.value)} className="mt-1 w-full rounded border border-border bg-base px-2 py-2 text-foreground" /></label>
-        <div className="mt-3 flex flex-wrap items-center gap-2"><button disabled={busy} onClick={() => void savePrediction()} className="rounded-btn bg-accent px-3 py-2 text-xs text-white disabled:opacity-50">保存预测快照</button><span className="text-[11px] text-muted">未来新闻只能作为概率情景，复盘会与实际结果分开统计</span></div>
+        <div className="mt-3 flex flex-wrap items-center gap-2"><button disabled={busy || aiBusy} onClick={() => void generateAI()} className="rounded-btn border border-accent/60 px-3 py-2 text-xs text-accent disabled:opacity-50">{aiBusy ? 'AI生成中…' : 'AI生成草稿'}</button><button disabled={busy || aiBusy} onClick={() => void savePrediction()} className="rounded-btn bg-accent px-3 py-2 text-xs text-white disabled:opacity-50">保存预测快照</button><span className="text-[11px] text-muted">AI只生成可编辑草稿；未来新闻只能作为概率情景，复盘会与实际结果分开统计</span></div>
       </div>
       <div className="rounded-card border border-border bg-surface p-3"><h2 className="font-semibold">三条数据线</h2><div className="mt-2 grid gap-2 sm:grid-cols-3 lg:grid-cols-1">{lines.map(item => <button key={item.value} onClick={() => setLine(item.value)} className={`rounded border p-2 text-left text-xs ${line === item.value ? 'border-accent bg-accent/10' : 'border-border'}`}><div className="font-semibold">{item.label}</div><div className="mt-1 text-muted">{item.value === 'shadow' ? '基于当前真实持仓，仅模拟建议动作' : item.value === 'ordinary_simulation' ? '独立策略的纸面交易' : '你手工反馈的真实成交记录'}</div></button>)}</div><button disabled={busy} onClick={() => void addExecution()} className="mt-3 w-full rounded border border-accent/60 px-3 py-2 text-xs text-accent">记录当前标的为“{lines.find(item => item.value === line)?.label}”</button><div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs"><div className="rounded bg-base p-2"><b className="block text-base">{stats.pending}</b><span className="text-muted">待复盘</span></div><div className="rounded bg-base p-2"><b className="block text-base">{stats.reviewed}</b><span className="text-muted">已复盘</span></div><div className="rounded bg-base p-2"><b className="block text-base">{stats.executions}</b><span className="text-muted">执行记录</span></div></div></div>
     </section>
