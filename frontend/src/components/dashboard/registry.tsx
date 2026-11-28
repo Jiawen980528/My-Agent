@@ -23,7 +23,7 @@ import {
 import type { DashboardItem, WidgetType } from './layout'
 import { ExternalLinkWidget } from './ExternalLinkWidget'
 import { FundFlowPanel } from '@/components/FundFlowPanel'
-import { HoldingsWidget, PaperSummaryWidget, RecommendationWidget, SectorWatchWidget, MarketNewsWidget } from './MyAgentWidgets'
+import { HoldingsWidget, RecommendationWidget, SectorWatchWidget, MarketNewsWidget } from './MyAgentWidgets'
 import { PortfolioMonitorWidget } from './PortfolioMonitorWidget'
 import { PageWidget } from './PageWidget'
 import { MarketOverviewWidget } from './MarketOverviewWidget'
@@ -314,10 +314,6 @@ export const WIDGET_DEFS: WidgetDef[] = [
   {
     id: 'recommendations', label: '今日推荐 / 预测复盘', icon: Target, minW: 4, minH: 7, defW: 6, defH: 10,
     render: () => <RecommendationWidget />,
-  },
-  {
-    id: 'paper-summary', label: '暗黑模拟盘摘要', icon: Repeat, minW: 4, minH: 6, defW: 6, defH: 9,
-    render: () => <PaperSummaryWidget />,
   },
   {
     id: 'portfolio-monitor', label: '持仓·分时·板块·新闻', icon: LineChart, minW: 6, minH: 12, defW: 12, defH: 22,
