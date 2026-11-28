@@ -20,6 +20,8 @@ type Holding = { symbol: string; name: string; holding_source?: string | null; q
   board?: { name: string; code: string } | null }
 type Board = { board?: { name: string; code: string }; rows: Bar[]; flow?: { datetime: string; main_yi: number }[];
   flow_status?: string; source?: string; last_market_time?: string }
+type LinkedBoardCurve = { name?: string; rows?: { time: string; close: number; high?: number; low?: number; volume?: number }[]; source?: string; latest_time?: string }
+type LinkedBoardFlow = { rows?: { time?: string; main?: number }[]; source?: string; latest_time?: string }
 type MinuteQuality = { row_count: number; duplicate_timestamps: number; sorted: boolean; valid: boolean }
 type News = { items: { title: string; url: string; source: string; published_at?: string; sector_names: string[];
   bias: string }[] }
@@ -508,8 +510,9 @@ function BoardDetail({ code, day, news, visible, onSelectSymbol }: { code: strin
   </div>
 }
 
-function HoldingsOverview({ items, minuteData, source, day, onSelect }: {
-  items: Holding[]; minuteData: Record<string, Bar[]>; source?: string; day: string; onSelect: (symbol: string) => void
+function HoldingsOverview({ items, minuteData, source, day, linkedBoards, linkedBoardNames, onSelect }: {
+  items: Holding[]; minuteData: Record<string, Bar[]>; source?: string; day: string;
+  linkedBoards: Record<string, string>; linkedBoardNames: Record<string, string>; onSelect: (symbol: string) => void
 }) {
   return <section className="space-y-2 rounded border border-border bg-base/40 p-2">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -519,24 +522,41 @@ function HoldingsOverview({ items, minuteData, source, day, onSelect }: {
     <div className="grid gap-2 xl:grid-cols-2">
       {items.map(item => {
         const rows = minuteData[item.symbol] || []
-        return <HoldingOverviewCard key={item.symbol} item={item} rows={rows} source={source} day={day} onSelect={onSelect} />
+        return <HoldingOverviewCard key={item.symbol} item={item} rows={rows} source={source} day={day}
+          linkedBoardCode={linkedBoards[item.symbol]} linkedBoardName={linkedBoardNames[item.symbol]} onSelect={onSelect} />
       })}
       {!items.length && <p className="p-3 text-xs text-muted">暂无持仓或监控标的</p>}
     </div>
   </section>
 }
 
-function HoldingOverviewCard({ item, rows, source, day, onSelect }: {
-  item: Holding; rows: Bar[]; source?: string; day: string; onSelect: (symbol: string) => void
+function HoldingOverviewCard({ item, rows, source, day, linkedBoardCode, linkedBoardName, onSelect }: {
+  item: Holding; rows: Bar[]; source?: string; day: string; linkedBoardCode?: string; linkedBoardName?: string;
+  onSelect: (symbol: string) => void
 }) {
   const board = useQuery({
     queryKey: ['portfolio-overview-board', item.symbol, day],
     queryFn: () => json<Board>(`${API}/portfolio/board/${item.symbol}?trade_date=${day}`),
+    enabled: !linkedBoardCode,
     staleTime: 60_000,
     refetchInterval: tradingNow() ? 60_000 : false,
   })
-  const boardCode = board.data?.board?.code || item.board?.code || ''
-  const boardName = board.data?.board?.name || item.board?.name || ''
+  const linkedCurve = useQuery({
+    queryKey: ['portfolio-overview-linked-board', linkedBoardCode, linkedBoardName, day],
+    queryFn: () => json<LinkedBoardCurve>(`${PUBLIC_API}/fund-flow/sector-kline?sector=${encodeURIComponent(linkedBoardCode || '')}&name=${encodeURIComponent(linkedBoardName || '')}&period=${/\.TI$/i.test(linkedBoardCode || '') ? 'daily' : '1m'}`),
+    enabled: !!linkedBoardCode,
+    staleTime: 60_000,
+    refetchInterval: tradingNow() ? 60_000 : false,
+  })
+  const linkedFlow = useQuery({
+    queryKey: ['portfolio-overview-linked-flow', linkedBoardCode],
+    queryFn: () => json<LinkedBoardFlow>(`${PUBLIC_API}/fund-flow/live?sector=${encodeURIComponent(linkedBoardCode || '')}`),
+    enabled: !!linkedBoardCode && !/\.TI$/i.test(linkedBoardCode || ''),
+    staleTime: 60_000,
+    refetchInterval: tradingNow() ? 60_000 : false,
+  })
+  const boardCode = linkedBoardCode || board.data?.board?.code || item.board?.code || ''
+  const boardName = linkedBoardName || board.data?.board?.name || item.board?.name || ''
   const members = useQuery({
     queryKey: ['portfolio-overview-board-members', boardCode, boardName],
     queryFn: () => json<BoardMemberQuotes>(`${PUBLIC_API}/fund-flow/sector-member-quotes?sector=${encodeURIComponent(boardCode)}&name=${encodeURIComponent(boardName)}&limit=100`),
@@ -544,8 +564,12 @@ function HoldingOverviewCard({ item, rows, source, day, onSelect }: {
     staleTime: 5 * 60_000,
     refetchInterval: tradingNow() ? 60_000 : false,
   })
-  const flow = board.data?.flow?.at(-1)
-  const boardRows = board.data?.rows || []
+  const linkedFlowAmount = linkedFlow.data?.rows?.at(-1)?.main
+  const fallbackFlowAmount = board.data?.flow?.at(-1)?.main_yi
+  const flowAmount = linkedBoardCode ? linkedFlowAmount : fallbackFlowAmount
+  const boardRows: Bar[] = linkedBoardCode
+    ? (linkedCurve.data?.rows || []).map(row => ({ datetime: row.time, close: Number(row.close), high: Number(row.high ?? row.close), low: Number(row.low ?? row.close), volume: Number(row.volume || 0) }))
+    : (board.data?.rows || [])
   const boardFirst = Number(boardRows[0]?.close)
   const boardLast = Number(boardRows.at(-1)?.close)
   const boardPct = Number.isFinite(boardFirst) && boardFirst > 0 && Number.isFinite(boardLast)
@@ -561,10 +585,10 @@ function HoldingOverviewCard({ item, rows, source, day, onSelect }: {
     <div className="mt-1 grid gap-x-2 gap-y-0.5 text-[10px] text-muted sm:grid-cols-2">
       <span className="truncate"><b className="text-secondary">板块：</b>{boardName || '未取得关联板块'}</span>
       <span><b className="text-secondary">板块涨跌：</b>{pct(boardPct)}</span>
-      <span><b className="text-secondary">主力流：</b>{flow?.main_yi == null ? '不可用' : `${flow.main_yi.toFixed(2)} 亿`}</span>
+      <span><b className="text-secondary">主力流：</b>{flowAmount == null ? '不可用' : `${Number(flowAmount).toFixed(2)} 亿`}</span>
       <span className="truncate"><b className="text-secondary">龙头：</b>{leader ? `${leader.member.name} ${pct(leader.quote?.change_pct)}` : '不可用'}</span>
     </div>
-    <p className="mt-1 text-[9px] text-muted">板块/龙头数据按真实接口独立读取 · {members.data?.quote_source || board.data?.source || source || '来源待确认'}</p>
+    <p className="mt-1 text-[9px] text-muted">板块/龙头数据按真实接口独立读取 · {members.data?.quote_source || linkedCurve.data?.source || board.data?.source || source || '来源待确认'}</p>
   </div>
 }
 
@@ -949,12 +973,12 @@ export function PortfolioMonitorWidget() {
       　现金 ¥{tradeHistory.data.account_snapshot.cash_available}　当日盈亏 ¥{tradeHistory.data.account_snapshot.day_pnl}
     </div>}
     {(snapshot.isError || minute.isError) && <p className="text-xs text-danger">行情读取失败：{String((snapshot.error || minute.error) instanceof Error ? (snapshot.error || minute.error)?.message : '请重试')}</p>}
-    {viewMode === 'overview' && <HoldingsOverview items={shown} minuteData={usableMinuteData} source={minute.data?.source} day={day} onSelect={symbol => { setSelected(symbol); chooseView('detail') }} />}
+    {viewMode === 'overview' && <HoldingsOverview items={shown} minuteData={usableMinuteData} source={minute.data?.source} day={day} linkedBoards={linkedBoards} linkedBoardNames={linkedBoardNames} onSelect={symbol => { setSelected(symbol); chooseView('detail') }} />}
     {viewMode === 'detail' && <>
     <div className="mb-1 flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-base/40 px-2 py-1 text-[11px]">
       <span className="text-muted">详情布局</span><div className="flex gap-1"><button type="button" onClick={() => chooseLayout('side')} className={`rounded px-2 py-0.5 ${layoutMode === 'side' ? 'bg-accent/20 text-accent' : 'text-muted hover:bg-elevated'}`}>左侧列表</button><button type="button" onClick={() => chooseLayout('strip')} className={`rounded px-2 py-0.5 ${layoutMode === 'strip' ? 'bg-accent/20 text-accent' : 'text-muted hover:bg-elevated'}`}>横向长条</button><button type="button" onClick={() => chooseLayout('grid')} className={`rounded px-2 py-0.5 ${layoutMode === 'grid' ? 'bg-accent/20 text-accent' : 'text-muted hover:bg-elevated'}`}>网格总览</button></div>
     </div>
-    {layoutMode === 'grid' && <HoldingsOverview items={shown} minuteData={usableMinuteData} source={minute.data?.source} day={day} onSelect={symbol => { setSelected(symbol); chooseLayout('side') }} />}
+    {layoutMode === 'grid' && <HoldingsOverview items={shown} minuteData={usableMinuteData} source={minute.data?.source} day={day} linkedBoards={linkedBoards} linkedBoardNames={linkedBoardNames} onSelect={symbol => { setSelected(symbol); chooseLayout('side') }} />}
     {layoutMode !== 'grid' && <div ref={splitRef} className={layoutMode === 'side' ? 'portfolio-detail-split grid gap-y-2 md:gap-x-0' : 'space-y-2'}
       style={layoutMode === 'side' ? { '--portfolio-left': `${paneWidths.left}px`, '--portfolio-right': `${paneWidths.right}px` } as React.CSSProperties : undefined}>
       {layoutMode === 'strip' && <div className="flex gap-1 overflow-x-auto rounded border border-border bg-base/50 p-1">{shown.map(item => <button key={item.symbol} type="button" onClick={() => { setSelected(item.symbol); setSelectedBoard('') }} className={`min-w-44 rounded border border-border px-2 py-1 text-left hover:bg-elevated ${active?.symbol === item.symbol ? 'bg-accent/15' : ''}`}><div className="flex justify-between gap-1 text-xs"><b className="truncate">{item.name}</b><span className={Number(item.change_pct) >= 0 ? 'text-bull' : 'text-bear'}>{pct(item.change_pct)}</span></div><div className="text-[10px] text-muted">{item.symbol} · {price(item.price)}</div></button>)}</div>}
