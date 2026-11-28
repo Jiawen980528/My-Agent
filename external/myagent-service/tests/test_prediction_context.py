@@ -93,3 +93,25 @@ def test_prediction_summary_separates_accuracy_from_execution_pnl(monkeypatch, t
     assert summary["reviewed"] == 3
     assert summary["hits"] == 1
     assert summary["hit_rate"] == 33.33
+
+
+def test_prediction_context_only_reuses_reviewed_history_before_cutoff(monkeypatch, tmp_path):
+    _use_temp_db(monkeypatch, tmp_path)
+    monkeypatch.setattr(main.market, "get_daily_kline", lambda code, limit: {"bars": [{"date": "2026-11-20", "close": 10}]})
+    for key, cutoff, result in (
+        ("159558.SZ", "2026-11-20T09:30:00+08:00", "hit"),
+        ("588080.SH", "2026-12-01T09:30:00+08:00", "hit"),
+    ):
+        prediction_id = db.save_quant_prediction(
+            target_kind="stock", target_key=key, target_name=key,
+            cutoff_at=cutoff, horizon="次日收盘", generated_at=cutoff,
+            model_name="test", model_version="1", source_manifest={}, input_snapshot={},
+            prediction={"text": key},
+        )
+        assert db.review_quant_prediction(prediction_id, {"result": result}) is True
+
+    result = main.quant_prediction_context(main.QuantPredictionContextRequest(
+        target_kind="stock", target_key="000001.SZ", cutoff_at="2026-11-28T09:30:00+08:00",
+    ))
+    assert result["future_data_excluded"] is True
+    assert [row["target_key"] for row in result["learning_history"]] == ["159558.SZ"]

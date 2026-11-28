@@ -868,6 +868,22 @@ def quant_prediction_context(req: QuantPredictionContextRequest):
     else:
         warnings.append("自由板块名称没有可验证的历史成分数据，未用当前数据替代")
     sentiment = [row for row in db.list_sentiment_snapshots(500) if str(row.get("trade_date", "")) <= cutoff_date]
+    learning_history = []
+    for row in db.list_quant_predictions(5000):
+        if row.get("status") != "已复盘" or not row.get("actual_result"):
+            continue
+        row_cutoff = str(row.get("cutoff_at") or "").replace("Z", "+00:00")
+        try:
+            row_cutoff_dt = datetime.fromisoformat(row_cutoff)
+        except ValueError:
+            continue
+        if row_cutoff_dt <= cutoff_dt:
+            learning_history.append({
+                "target_kind": row.get("target_kind"), "target_key": row.get("target_key"),
+                "cutoff_at": row.get("cutoff_at"), "horizon": row.get("horizon"),
+                "prediction": row.get("prediction"), "actual_result": row.get("actual_result"),
+            })
+    learning_history = learning_history[:100]
     news: list[dict] = []
     with db.session() as connection:
         rows = connection.execute(
@@ -878,8 +894,9 @@ def quant_prediction_context(req: QuantPredictionContextRequest):
     return {
         "target_kind": req.target_kind, "target_key": req.target_key, "cutoff_at": req.cutoff_at,
         "source": source, "bars": bars, "sentiment": sentiment[-30:], "news": news,
+        "learning_history": learning_history,
         "warnings": warnings, "future_data_excluded": True,
-        "notice": "仅返回不晚于预测截点的已存数据；缺失项保持不可用，不回填当前行情。",
+        "notice": "仅返回不晚于预测截点的已存数据；缺失项保持不可用，不回填当前行情。已复盘样本仅用于同一截点之前的研究参考。",
     }
 
 @app.get("/api/quant/predictions/{prediction_id}", dependencies=[Depends(require_auth)])
