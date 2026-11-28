@@ -9,3 +9,6 @@ button { background: #2563eb; color: white; margin-top: 20rpx; }
 .success { display: block; color: #4dd39a; font-size: 24rpx; margin-top: 12rpx; }
 .buttons { display: flex; gap: 12rpx; }
 input { box-sizing: border-box; width: 100%; margin-top: 16rpx; padding: 12rpx; border: 1rpx solid #303544; border-radius: 8rpx; background: #0f1117; color: #fff; }
+.stats { display: flex; justify-content: space-between; gap: 12rpx; margin-top: 20rpx; text-align: center; }
+.stat { display: block; font-size: 34rpx; font-weight: 600; }
+.up { color: #ff6b6b; }.down { color: #4dd39a; }
