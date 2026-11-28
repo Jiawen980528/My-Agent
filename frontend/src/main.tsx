@@ -120,3 +120,8 @@ async function bootstrap() {
 }
 
 void bootstrap()
+
+// 生产挂载点是 /quant，PWA 缓存只缓存页面壳，不缓存行情/API，避免离线数据冒充实时数据。
+if ('serviceWorker' in navigator && window.location.pathname.startsWith('/quant')) {
+  window.addEventListener('load', () => { void navigator.serviceWorker.register('/quant/sw.js', { scope: '/quant/' }) })
+}

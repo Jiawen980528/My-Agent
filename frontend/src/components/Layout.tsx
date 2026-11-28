@@ -82,6 +82,7 @@ const nav = [
   { to: '/portfolio-terminal', label: '我的持仓',   icon: IconWatchlist },
   { to: '/decision-guide',     label: '持仓推演',   icon: Sparkles },
   { to: '/recommendations',    label: '个股研究',   icon: IconStrategy },
+  { to: '/prediction-lab',    label: '预测复盘',   icon: Sparkles },
   { to: '/myagent-quant',      label: '量化',       icon: BarChart3 },
 ] as const
 

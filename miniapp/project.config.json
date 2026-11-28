@@ -1,0 +1,9 @@
+{
+  "description": "MyAgent Quant Terminal mini program",
+  "packOptions": { "ignore": [] },
+  "setting": { "urlCheck": true, "es6": true, "minified": true, "postcss": true },
+  "compileType": "miniprogram",
+  "appid": "touristappid",
+  "projectname": "myagent-quant-miniapp",
+  "miniprogramRoot": "./"
+}

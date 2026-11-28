@@ -1,0 +1,7 @@
+page { background: #0f1117; color: #f3f4f6; font-size: 28rpx; }
+.page { padding: 24rpx; }
+.card { background: #171923; border: 1rpx solid #303544; border-radius: 16rpx; padding: 24rpx; margin-bottom: 20rpx; }
+.muted { color: #9ca3af; font-size: 24rpx; }
+.accent { color: #60a5fa; }
+.row { display: flex; justify-content: space-between; align-items: center; }
+button { background: #2563eb; color: white; margin-top: 20rpx; }

@@ -1,0 +1,1 @@
+<view class="page"><view class="card"><text>推荐与选股</text><text class="muted">个股和ETF分开统计；只展示研究建议，不自动交易。</text><button bindtap="openWeb">打开网页端完整选股</button></view></view>

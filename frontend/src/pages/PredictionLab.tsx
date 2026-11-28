@@ -1,0 +1,102 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { api, type ExecutionLineType, type PredictionTargetKind, type QuantExecutionRecord, type QuantPredictionSnapshot } from '@/lib/api'
+
+const kinds: Array<{ value: PredictionTargetKind; label: string }> = [
+  { value: 'stock', label: '个股' }, { value: 'etf', label: 'ETF' }, { value: 'index', label: '指数' },
+  { value: 'industry', label: '行业板块' }, { value: 'concept', label: '概念板块' }, { value: 'region', label: '地域板块' }, { value: 'market', label: '全市场' },
+]
+const lines: Array<{ value: ExecutionLineType; label: string }> = [
+  { value: 'shadow', label: '持仓影子模拟' }, { value: 'ordinary_simulation', label: '普通模拟盘' }, { value: 'real', label: '真实操作记录' },
+]
+
+function dateTime(value: string) { return value ? value.replace('T', ' ') : '—' }
+function labelOf(kind: PredictionTargetKind) { return kinds.find(item => item.value === kind)?.label || kind }
+
+export function PredictionLab() {
+  const [kind, setKind] = useState<PredictionTargetKind>('stock')
+  const [target, setTarget] = useState('')
+  const [targetName, setTargetName] = useState('')
+  const [cutoff, setCutoff] = useState(() => new Date().toISOString().slice(0, 16))
+  const [horizon, setHorizon] = useState('次日收盘')
+  const [model, setModel] = useState('DeepSeek / Qwen（按配置选择）')
+  const [prediction, setPrediction] = useState('')
+  const [source, setSource] = useState('TickFlow优先；缺失项按实际数据源标记')
+  const [items, setItems] = useState<QuantPredictionSnapshot[]>([])
+  const [executions, setExecutions] = useState<QuantExecutionRecord[]>([])
+  const [line, setLine] = useState<ExecutionLineType>('shadow')
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [reviewId, setReviewId] = useState<number | null>(null)
+  const [reviewText, setReviewText] = useState('')
+
+  const load = async () => {
+    try {
+      const [p, e] = await Promise.all([api.quantPredictions({ limit: 100 }), api.quantExecutions({ limit: 100 })])
+      setItems(p.items || []); setExecutions(e.items || [])
+    } catch (error) { setMessage(error instanceof Error ? error.message : '历史记录读取失败') }
+  }
+  useEffect(() => { void load() }, [])
+
+  const savePrediction = async () => {
+    if (!target.trim()) { setMessage('请输入代码、名称或板块标识'); return }
+    setBusy(true); setMessage('')
+    try {
+      await api.quantPredictionCreate({
+        target_kind: kind, target_key: target.trim(), target_name: targetName.trim() || target.trim(),
+        cutoff_at: new Date(cutoff).toISOString(), horizon, generated_at: new Date().toISOString(),
+        model_name: model, model_version: 'configured',
+        source_manifest: { declared: source, rule: '只使用 cutoff_at 之前可取得的数据；未来事件仅作为概率情景，不回填实际结果' },
+        input_snapshot: { target_kind: kind, target_key: target.trim(), cutoff_at: cutoff, horizon },
+        prediction: { text: prediction.trim(), status: prediction.trim() ? '用户/AI待确认' : '待生成', generated_from: 'research_workbench' },
+      })
+      setMessage('预测快照已保存，未使用未来真实数据'); setPrediction(''); await load()
+    } catch (error) { setMessage(error instanceof Error ? error.message : '预测快照保存失败') }
+    finally { setBusy(false) }
+  }
+  const addExecution = async () => {
+    if (!target.trim()) { setMessage('先填写标的代码'); return }
+    setBusy(true)
+    try {
+      await api.quantExecutionCreate({ line_type: line, symbol: target.trim(), side: 'hold', quantity: 0, decision_at: new Date().toISOString(), source: 'research_workbench', verified: false, note: '仅记录/模拟，不自动下单' })
+      setMessage('已记录到对应数据线；真实操作仍需你手工提供时间、价格和数量'); await load()
+    } catch (error) { setMessage(error instanceof Error ? error.message : '执行记录保存失败') }
+    finally { setBusy(false) }
+  }
+  const review = async (id: number) => {
+    try { await api.quantPredictionReview(id, { result: reviewText.trim() || '已人工复核', reviewed_at: new Date().toISOString() }); setReviewId(null); setReviewText(''); setMessage('预测已标记为已复盘'); await load() }
+    catch (error) { setMessage(error instanceof Error ? error.message : '复盘保存失败') }
+  }
+  const stats = useMemo(() => {
+    const reviewed = items.filter(item => item.status === '已复盘').length
+    const pending = items.length - reviewed
+    return { reviewed, pending, executions: executions.length }
+  }, [items, executions])
+
+  return <div className="mx-auto max-w-[1500px] space-y-3 p-3 sm:p-5">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div><h1 className="text-lg font-semibold">每日行情推演与预测复盘</h1><p className="mt-1 text-xs text-muted">历史预测严格按截点数据记录；三条数据线只做研究与模拟，不会自动下单。</p></div>
+      <div className="flex gap-2 text-xs"><Link className="rounded border border-border px-2 py-1 hover:bg-elevated" to="/recommendations">个股/ETF推荐</Link><Link className="rounded border border-border px-2 py-1 hover:bg-elevated" to="/portfolio-terminal">我的持仓</Link></div>
+    </div>
+    <section className="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,.8fr)]">
+      <div className="rounded-card border border-border bg-surface p-3">
+        <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">创建预测快照</h2><span className="text-[11px] text-muted">截止时间决定可用数据边界</span></div>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <label className="text-xs text-muted">对象类型<select value={kind} onChange={e => setKind(e.target.value as PredictionTargetKind)} className="mt-1 w-full rounded border border-border bg-base px-2 py-2 text-foreground">{kinds.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+          <label className="text-xs text-muted">代码/板块标识<input value={target} onChange={e => setTarget(e.target.value)} placeholder="如 159558.SZ / 半导体材料设备" className="mt-1 w-full rounded border border-border bg-base px-2 py-2 text-foreground" /></label>
+          <label className="text-xs text-muted">显示名称<input value={targetName} onChange={e => setTargetName(e.target.value)} placeholder="可选" className="mt-1 w-full rounded border border-border bg-base px-2 py-2 text-foreground" /></label>
+          <label className="text-xs text-muted">预测截点<input type="datetime-local" value={cutoff} onChange={e => setCutoff(e.target.value)} className="mt-1 w-full rounded border border-border bg-base px-2 py-2 text-foreground" /></label>
+          <label className="text-xs text-muted">预测周期<select value={horizon} onChange={e => setHorizon(e.target.value)} className="mt-1 w-full rounded border border-border bg-base px-2 py-2 text-foreground"><option>未来5分钟</option><option>当日收盘</option><option>次日收盘</option><option>未来一周</option><option>未来一个月</option></select></label>
+          <label className="text-xs text-muted">AI模型<select value={model} onChange={e => setModel(e.target.value)} className="mt-1 w-full rounded border border-border bg-base px-2 py-2 text-foreground"><option>DeepSeek / Qwen（按配置选择）</option><option>DeepSeek</option><option>Qwen</option><option>规则引擎基线（无AI）</option></select></label>
+        </div>
+        <label className="mt-2 block text-xs text-muted">预测结论/依据（可先保存空白，待AI或你补充）<textarea value={prediction} onChange={e => setPrediction(e.target.value)} rows={3} placeholder="方向、区间、情景、支撑压力、失效条件……" className="mt-1 w-full rounded border border-border bg-base p-2 text-foreground" /></label>
+        <label className="mt-2 block text-xs text-muted">数据来源说明<input value={source} onChange={e => setSource(e.target.value)} className="mt-1 w-full rounded border border-border bg-base px-2 py-2 text-foreground" /></label>
+        <div className="mt-3 flex flex-wrap items-center gap-2"><button disabled={busy} onClick={() => void savePrediction()} className="rounded-btn bg-accent px-3 py-2 text-xs text-white disabled:opacity-50">保存预测快照</button><span className="text-[11px] text-muted">未来新闻只能作为概率情景，复盘会与实际结果分开统计</span></div>
+      </div>
+      <div className="rounded-card border border-border bg-surface p-3"><h2 className="font-semibold">三条数据线</h2><div className="mt-2 grid gap-2 sm:grid-cols-3 lg:grid-cols-1">{lines.map(item => <button key={item.value} onClick={() => setLine(item.value)} className={`rounded border p-2 text-left text-xs ${line === item.value ? 'border-accent bg-accent/10' : 'border-border'}`}><div className="font-semibold">{item.label}</div><div className="mt-1 text-muted">{item.value === 'shadow' ? '基于当前真实持仓，仅模拟建议动作' : item.value === 'ordinary_simulation' ? '独立策略的纸面交易' : '你手工反馈的真实成交记录'}</div></button>)}</div><button disabled={busy} onClick={() => void addExecution()} className="mt-3 w-full rounded border border-accent/60 px-3 py-2 text-xs text-accent">记录当前标的为“{lines.find(item => item.value === line)?.label}”</button><div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs"><div className="rounded bg-base p-2"><b className="block text-base">{stats.pending}</b><span className="text-muted">待复盘</span></div><div className="rounded bg-base p-2"><b className="block text-base">{stats.reviewed}</b><span className="text-muted">已复盘</span></div><div className="rounded bg-base p-2"><b className="block text-base">{stats.executions}</b><span className="text-muted">执行记录</span></div></div></div>
+    </section>
+    {message && <div className="rounded border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-accent">{message}</div>}
+    <section className="rounded-card border border-border bg-surface p-3"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">历史预测与复盘</h2><button onClick={() => void load()} className="rounded border border-border px-2 py-1 text-xs">刷新</button></div><div className="mt-2 space-y-2">{items.length === 0 && <div className="rounded border border-dashed border-border p-5 text-center text-xs text-muted">还没有预测快照。创建后会在这里保留截点、来源、模型和复盘结果。</div>}{items.map(item => <article key={item.id} className="rounded border border-border/70 bg-base/40 p-3 text-xs"><div className="flex flex-wrap items-start justify-between gap-2"><div><b>{item.target_name}</b><span className="ml-2 text-muted">{labelOf(item.target_kind)} · {item.target_key}</span><div className="mt-1 text-muted">截点 {dateTime(item.cutoff_at)} · {item.horizon} · 生成 {dateTime(item.generated_at)}</div></div><span className={`rounded px-2 py-1 ${item.status === '已复盘' ? 'bg-success/15 text-success' : 'bg-warning/15 text-warning'}`}>{item.status}</span></div><div className="mt-2 whitespace-pre-wrap text-secondary">{String(item.prediction?.text || '尚未填写预测结论')}</div><div className="mt-2 text-[11px] text-muted">模型：{item.model_name} · 来源：{String(item.source_manifest?.declared || '未声明')}</div>{item.status !== '已复盘' && (reviewId === item.id ? <div className="mt-2 flex gap-2"><input value={reviewText} onChange={e => setReviewText(e.target.value)} placeholder="上涨/下跌/区间/命中原因" className="min-w-0 flex-1 rounded border border-border bg-surface px-2 py-1.5" /><button onClick={() => void review(item.id)} className="rounded bg-accent px-2 py-1 text-white">保存复盘</button></div> : <button onClick={() => setReviewId(item.id)} className="mt-2 rounded border border-accent/60 px-2 py-1 text-accent">录入真实结果并复盘</button>)}</article>)}</div></section>
+    <section className="rounded-card border border-border bg-surface p-3"><h2 className="font-semibold">最近执行记录</h2><div className="mt-2 overflow-x-auto"><table className="w-full min-w-[680px] text-left text-xs"><thead className="text-muted"><tr><th className="p-2">数据线</th><th className="p-2">标的</th><th className="p-2">方向</th><th className="p-2">数量</th><th className="p-2">决策时间</th><th className="p-2">来源/备注</th></tr></thead><tbody>{executions.map(item => <tr key={item.id} className="border-t border-border/60"><td className="p-2">{lines.find(row => row.value === item.line_type)?.label || item.line_type}</td><td className="p-2 font-mono">{item.symbol}</td><td className="p-2">{item.side}</td><td className="p-2">{item.quantity}</td><td className="p-2">{dateTime(item.decision_at)}</td><td className="p-2 text-muted">{item.source} · {item.note}</td></tr>)}</tbody></table>{executions.length === 0 && <div className="p-4 text-center text-xs text-muted">暂无记录</div>}</div></section>
+  </div>
+}

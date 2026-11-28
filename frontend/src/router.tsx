@@ -21,6 +21,7 @@ const Data = lazy(() => import('./pages/Data').then(m => ({ default: m.Data })))
 const Dashboard = lazy(() => import('./pages/Dashboard').then(m => ({ default: m.Dashboard })))
 const PickModel = lazy(() => import('./pages/PickModel').then(m => ({ default: m.PickModel })))
 const Recommendations = lazy(() => import('./pages/Recommendations').then(m => ({ default: m.Recommendations })))
+const PredictionLab = lazy(() => import('./pages/PredictionLab').then(m => ({ default: m.PredictionLab })))
 const MyAgentQuant = lazy(() => import('./pages/MyAgentQuant').then(m => ({ default: m.MyAgentQuant })))
 const ResearchPool = lazy(() => import('./pages/ResearchPool').then(m => ({ default: m.ResearchPool })))
 const PortfolioTerminal = lazy(() => import('./pages/PortfolioTerminal').then(m => ({ default: m.PortfolioTerminal })))
@@ -60,6 +61,7 @@ const CORE_ROUTE_PATHS = new Set([
   '/settings/queries',
   '/pick-model',
   '/recommendations',
+  '/prediction-lab',
   '/myagent-quant',
   '/research-pool',
   '/portfolio-terminal',
@@ -170,6 +172,7 @@ export const router = createBrowserRouter([
       { index: true, element: <Dashboard /> },
       { path: 'pick-model', element: <PickModel /> },
       { path: 'recommendations', element: <Recommendations /> },
+      { path: 'prediction-lab', element: <PredictionLab /> },
       { path: 'myagent-quant', element: <MyAgentQuant /> },
       { path: 'research-pool', element: <ResearchPool /> },
       { path: 'portfolio-terminal', element: <PortfolioTerminal /> },

@@ -1,0 +1,1 @@
+<view class="page"><view class="card"><view class="row"><text>MyAgent量化看板</text><text class="accent">研究/模拟</text></view><text class="muted">实时行情、市场环境、持仓建议与预测复盘共用同一后端。</text></view><view class="card"><text>数据原则</text><text class="muted">TickFlow优先；缺失数据明确标注来源、时间和不可用状态。</text></view></view>
