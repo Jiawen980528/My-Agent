@@ -11,7 +11,7 @@ import { api } from '@/lib/api'
 import { usePreferences } from '@/lib/useSharedQueries'
 import { DEFAULT_LAYOUT } from './registry'
 import { normalizeDashboardLayout } from './DashboardGrid'
-import { compactLayout, toBlob, type DashboardItem } from './layout'
+import { cloneItems, compactLayout, toBlob, type DashboardItem } from './layout'
 
 const SAVE_DEBOUNCE_MS = 800
 
@@ -28,7 +28,13 @@ export function useDashboardLayout(): {
     // 只补缺失的核心窗口，不覆盖用户已保存的坐标、尺寸和其他自定义窗口。
     // 看板首页只承担“市场 + 我的个股”监控。暗黑模拟盘和大而全的持仓工作区
     // 仍保留在各自页面，但不再自动塞进首页，避免首页被个人模拟内容淹没。
-    const next = normalized.filter(item => !['paper-summary', 'portfolio-monitor'].includes(item.t))
+    const removedFromHome = new Set(['paper-summary', 'portfolio-monitor'])
+    const hasLegacyHomeLayout = normalized.some(item => removedFromHome.has(item.t))
+    const defaultIds = new Set(DEFAULT_LAYOUT.map(item => item.i))
+    const customItems = normalized.filter(item => !defaultIds.has(item.i) && !removedFromHome.has(item.t))
+    const next = hasLegacyHomeLayout
+      ? [...cloneItems(DEFAULT_LAYOUT), ...customItems.map((item, index) => ({ ...item, x: 0, y: 65 + index * Math.max(1, item.h) }))]
+      : normalized.filter(item => !removedFromHome.has(item.t))
     if (!next.some(item => item.t === 'market-overview')) {
       next.push({ i: 'market-overview', t: 'market-overview', x: 0, y: 0, w: 12, h: 16 })
     }

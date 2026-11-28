@@ -77,6 +77,21 @@ describe('useDashboardLayout', () => {
     expect(latest!.items.some(item => item.t === 'page-panel' && item.p?.path === '/decision-guide')).toBe(true)
   })
 
+  it('migrates the previous large portfolio/paper home layout to market-first', () => {
+    prefsData = {
+      dashboard_layout: { v: 1, items: [
+        { i: 'indices', t: 'indices', x: 0, y: 0, w: 12, h: 2 },
+        { i: 'portfolio-monitor', t: 'portfolio-monitor', x: 0, y: 4, w: 12, h: 24 },
+        { i: 'paper-summary', t: 'paper-summary', x: 0, y: 70, w: 12, h: 10 },
+      ] },
+    }
+    mountHarness()
+    expect(latest!.items.some(item => item.t === 'portfolio-monitor')).toBe(false)
+    expect(latest!.items.some(item => item.t === 'paper-summary')).toBe(false)
+    expect(latest!.items.find(item => item.t === 'market-overview')?.y).toBe(4)
+    expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(22)
+  })
+
   it('debounces save with blob payload after local edit', () => {
     prefsData = { dashboard_layout: null }
     mountHarness()
