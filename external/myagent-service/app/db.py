@@ -137,6 +137,46 @@ def init_db():
             created_at TEXT NOT NULL,
             PRIMARY KEY(snapshot_date,symbol)
         );
+        CREATE TABLE IF NOT EXISTS quant_prediction_snapshots(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            target_kind TEXT NOT NULL,
+            target_key TEXT NOT NULL,
+            target_name TEXT NOT NULL DEFAULT '',
+            cutoff_at TEXT NOT NULL,
+            horizon TEXT NOT NULL,
+            generated_at TEXT NOT NULL,
+            model_name TEXT NOT NULL DEFAULT '',
+            model_version TEXT NOT NULL DEFAULT '',
+            source_manifest TEXT NOT NULL DEFAULT '{}',
+            input_snapshot TEXT NOT NULL DEFAULT '{}',
+            prediction TEXT NOT NULL DEFAULT '{}',
+            status TEXT NOT NULL DEFAULT '待复盘',
+            actual_result TEXT,
+            reviewed_at TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_quant_prediction_target ON quant_prediction_snapshots(target_kind,target_key,cutoff_at);
+        CREATE INDEX IF NOT EXISTS idx_quant_prediction_created ON quant_prediction_snapshots(created_at DESC);
+        CREATE TABLE IF NOT EXISTS quant_execution_records(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            line_type TEXT NOT NULL CHECK(line_type IN ('ordinary_simulation','shadow','real')),
+            prediction_id INTEGER,
+            symbol TEXT NOT NULL,
+            side TEXT NOT NULL CHECK(side IN ('buy','sell','hold','t_buy','t_sell')),
+            quantity INTEGER NOT NULL DEFAULT 0 CHECK(quantity >= 0),
+            decision_at TEXT NOT NULL,
+            execution_at TEXT,
+            price TEXT,
+            fee TEXT,
+            slippage_bps TEXT,
+            source TEXT NOT NULL DEFAULT 'manual',
+            verified INTEGER NOT NULL DEFAULT 0,
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(prediction_id) REFERENCES quant_prediction_snapshots(id) ON DELETE SET NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_quant_execution_line ON quant_execution_records(line_type,decision_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_quant_execution_symbol ON quant_execution_records(symbol,decision_at DESC);
         """)
         c.execute("INSERT OR IGNORE INTO schema_migrations VALUES(1,?)", (utc_now(),))
         c.execute("INSERT OR IGNORE INTO schema_migrations VALUES(2,?)", (utc_now(),))
@@ -147,6 +187,7 @@ def init_db():
             c.execute("ALTER TABLE quant_recommendation_snapshots ADD COLUMN recommendation_slot TEXT NOT NULL DEFAULT '未标注'")
         c.execute("INSERT OR IGNORE INTO schema_migrations VALUES(3,?)", (utc_now(),))
         c.execute("INSERT OR IGNORE INTO schema_migrations VALUES(4,?)", (utc_now(),))
+        c.execute("INSERT OR IGNORE INTO schema_migrations VALUES(5,?)", (utc_now(),))
 
 def log_event(level,event,details="",task_id=None,actor="system"):
     with session() as c: c.execute("INSERT INTO audit_logs(level,event,details,task_id,actor,created_at) VALUES(?,?,?,?,?,?)",(level,event,str(details)[:4000],task_id,actor,utc_now()))
@@ -276,6 +317,80 @@ def list_quant_holdings():
 
 def delete_quant_holding(symbol):
     with session() as c: return c.execute("DELETE FROM quant_holdings WHERE symbol=?",(symbol,)).rowcount==1
+
+def save_quant_prediction(*, target_kind, target_key, target_name, cutoff_at, horizon, generated_at,
+                          model_name, model_version, source_manifest, input_snapshot, prediction):
+    now = utc_now()
+    with session() as c:
+        cur = c.execute(
+            """INSERT INTO quant_prediction_snapshots
+            (target_kind,target_key,target_name,cutoff_at,horizon,generated_at,model_name,model_version,
+             source_manifest,input_snapshot,prediction,created_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (str(target_kind)[:30], str(target_key)[:120], str(target_name)[:120], str(cutoff_at)[:80],
+             str(horizon)[:80], str(generated_at)[:80], str(model_name)[:120], str(model_version)[:80],
+             json.dumps(source_manifest or {}, ensure_ascii=False, default=str),
+             json.dumps(input_snapshot or {}, ensure_ascii=False, default=str),
+             json.dumps(prediction or {}, ensure_ascii=False, default=str), now),
+        )
+        return cur.lastrowid
+
+def _prediction_row(row):
+    if not row:
+        return None
+    value = dict(row)
+    for key in ("source_manifest", "input_snapshot", "prediction", "actual_result"):
+        if value.get(key):
+            try: value[key] = json.loads(value[key])
+            except (TypeError, ValueError): pass
+    return value
+
+def list_quant_predictions(limit=2000, target_kind=None, target_key=None):
+    where, params = [], []
+    if target_kind:
+        where.append("target_kind=?"); params.append(str(target_kind)[:30])
+    if target_key:
+        where.append("target_key=?"); params.append(str(target_key)[:120])
+    clause = (" WHERE " + " AND ".join(where)) if where else ""
+    with session() as c:
+        rows = c.execute("SELECT * FROM quant_prediction_snapshots" + clause + " ORDER BY id DESC LIMIT ?", (*params, max(1, min(int(limit), 5000)))).fetchall()
+        return [_prediction_row(row) for row in rows]
+
+def get_quant_prediction(prediction_id):
+    with session() as c:
+        return _prediction_row(c.execute("SELECT * FROM quant_prediction_snapshots WHERE id=?", (int(prediction_id),)).fetchone())
+
+def review_quant_prediction(prediction_id, actual_result):
+    with session() as c:
+        cur = c.execute(
+            "UPDATE quant_prediction_snapshots SET status='已复盘',actual_result=?,reviewed_at=? WHERE id=? AND status='待复盘'",
+            (json.dumps(actual_result or {}, ensure_ascii=False, default=str), utc_now(), int(prediction_id)),
+        )
+        return cur.rowcount == 1
+
+def save_quant_execution(*, line_type, prediction_id, symbol, side, quantity, decision_at, execution_at,
+                         price, fee, slippage_bps, source, verified, note):
+    with session() as c:
+        cur = c.execute(
+            """INSERT INTO quant_execution_records
+            (line_type,prediction_id,symbol,side,quantity,decision_at,execution_at,price,fee,slippage_bps,source,verified,note,created_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (str(line_type), prediction_id, str(symbol), str(side), int(quantity), str(decision_at), execution_at,
+             None if price is None else str(price), None if fee is None else str(fee),
+             None if slippage_bps is None else str(slippage_bps), str(source)[:80], int(bool(verified)), str(note or '')[:1000], utc_now()),
+        )
+        return cur.lastrowid
+
+def list_quant_executions(limit=2000, line_type=None, symbol=None):
+    where, params = [], []
+    if line_type:
+        where.append("line_type=?"); params.append(str(line_type))
+    if symbol:
+        where.append("symbol=?"); params.append(str(symbol))
+    clause = (" WHERE " + " AND ".join(where)) if where else ""
+    with session() as c:
+        rows = c.execute("SELECT * FROM quant_execution_records" + clause + " ORDER BY id DESC LIMIT ?", (*params, max(1, min(int(limit), 5000)))).fetchall()
+        return [dict(row) for row in rows]
 
 def upsert_quant_research_pool(symbol, name, theme="", sub_theme="", role="观察", logic="", evidence_source="", focus_level="普通"):
     now = utc_now()

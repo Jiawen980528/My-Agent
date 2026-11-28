@@ -630,6 +630,47 @@ export interface PortfolioSnapshot {
   account_verified?: boolean
 }
 
+export type PredictionTargetKind = 'stock' | 'etf' | 'index' | 'industry' | 'concept' | 'region' | 'market'
+export type ExecutionLineType = 'ordinary_simulation' | 'shadow' | 'real'
+export type ExecutionSide = 'buy' | 'sell' | 'hold' | 't_buy' | 't_sell'
+
+export interface QuantPredictionSnapshot {
+  id: number
+  target_kind: PredictionTargetKind
+  target_key: string
+  target_name: string
+  cutoff_at: string
+  horizon: string
+  generated_at: string
+  model_name: string
+  model_version: string
+  source_manifest: Record<string, unknown>
+  input_snapshot: Record<string, unknown>
+  prediction: Record<string, unknown>
+  status: '待复盘' | '已复盘' | string
+  actual_result?: Record<string, unknown> | null
+  reviewed_at?: string | null
+  created_at: string
+}
+
+export interface QuantExecutionRecord {
+  id: number
+  line_type: ExecutionLineType
+  prediction_id?: number | null
+  symbol: string
+  side: ExecutionSide
+  quantity: number
+  decision_at: string
+  execution_at?: string | null
+  price?: string | null
+  fee?: string | null
+  slippage_bps?: string | null
+  source: string
+  verified: boolean | number
+  note: string
+  created_at: string
+}
+
 // ===== 概念涨幅轮动矩阵 =====
 // dates: 日期字符串列表(最新在最前); columns: {日期: [[概念名, 涨幅小数], ...]} 每列各自降序
 export interface RpsRotationData {
@@ -3716,6 +3757,28 @@ export const api = {
     request<MarketVolumeForecast>(`/api/myagent/market-volume-forecast${tradeDate ? `?trade_date=${encodeURIComponent(tradeDate)}` : ''}`),
   portfolioSnapshot: () =>
     request<PortfolioSnapshot>('/api/myagent/quant/portfolio/snapshot'),
+  quantPredictions: (params?: { limit?: number; target_kind?: PredictionTargetKind; target_key?: string }) => {
+    const query = new URLSearchParams()
+    if (params?.limit) query.set('limit', String(params.limit))
+    if (params?.target_kind) query.set('target_kind', params.target_kind)
+    if (params?.target_key) query.set('target_key', params.target_key)
+    const suffix = query.toString() ? `?${query.toString()}` : ''
+    return request<{ items: QuantPredictionSnapshot[] }>(`/api/myagent/quant/predictions${suffix}`)
+  },
+  quantPredictionCreate: (payload: Omit<QuantPredictionSnapshot, 'id' | 'status' | 'actual_result' | 'reviewed_at' | 'created_at'>) =>
+    request<{ ok: boolean; id: number; status: string }>('/api/myagent/quant/predictions', { method: 'POST', body: JSON.stringify(payload) }),
+  quantPredictionReview: (id: number, actual_result: Record<string, unknown>) =>
+    request<{ ok: boolean; id: number; status: string }>(`/api/myagent/quant/predictions/${id}/review`, { method: 'POST', body: JSON.stringify({ actual_result }) }),
+  quantExecutions: (params?: { limit?: number; line_type?: ExecutionLineType; symbol?: string }) => {
+    const query = new URLSearchParams()
+    if (params?.limit) query.set('limit', String(params.limit))
+    if (params?.line_type) query.set('line_type', params.line_type)
+    if (params?.symbol) query.set('symbol', params.symbol)
+    const suffix = query.toString() ? `?${query.toString()}` : ''
+    return request<{ items: QuantExecutionRecord[] }>(`/api/myagent/quant/executions${suffix}`)
+  },
+  quantExecutionCreate: (payload: Omit<QuantExecutionRecord, 'id' | 'created_at'>) =>
+    request<{ ok: boolean; id: number; line_type: ExecutionLineType; verified: boolean | number }>('/api/myagent/quant/executions', { method: 'POST', body: JSON.stringify(payload) }),
 
   // 概念涨幅轮动矩阵: 每列(日期)各自把所有概念按当天涨幅从高到低排序
   rpsRotation: (days: number, kind?: 'concept' | 'industry', level?: number) =>

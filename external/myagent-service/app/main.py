@@ -163,6 +163,37 @@ class QuantTradeUpdate(BaseModel):
     price: str = Field(min_length=1, max_length=30)
     external_id: str | None = Field(default=None, max_length=80)
 
+class QuantPredictionSnapshotRequest(BaseModel):
+    target_kind: str = Field(pattern=r"^(stock|etf|index|industry|concept|region|market)$")
+    target_key: str = Field(min_length=1, max_length=120)
+    target_name: str = Field(default="", max_length=120)
+    cutoff_at: str = Field(min_length=1, max_length=80)
+    horizon: str = Field(min_length=1, max_length=80)
+    generated_at: str = Field(min_length=1, max_length=80)
+    model_name: str = Field(default="", max_length=120)
+    model_version: str = Field(default="", max_length=80)
+    source_manifest: dict = Field(default_factory=dict)
+    input_snapshot: dict = Field(default_factory=dict)
+    prediction: dict = Field(default_factory=dict)
+
+class QuantPredictionReviewRequest(BaseModel):
+    actual_result: dict = Field(default_factory=dict)
+
+class QuantExecutionRecordRequest(BaseModel):
+    line_type: str = Field(pattern=r"^(ordinary_simulation|shadow|real)$")
+    prediction_id: int | None = Field(default=None, ge=1)
+    symbol: str = Field(min_length=1, max_length=40)
+    side: str = Field(pattern=r"^(buy|sell|hold|t_buy|t_sell)$")
+    quantity: int = Field(default=0, ge=0, le=1_000_000_000)
+    decision_at: str = Field(min_length=1, max_length=80)
+    execution_at: str | None = Field(default=None, max_length=80)
+    price: str | None = Field(default=None, max_length=30)
+    fee: str | None = Field(default=None, max_length=30)
+    slippage_bps: str | None = Field(default=None, max_length=30)
+    source: str = Field(default="manual", max_length=80)
+    verified: bool = False
+    note: str = Field(default="", max_length=1000)
+
 SESSION_COOKIE = "myagent_session"
 SESSION_DAYS = 180
 SESSION_MAX_AGE = SESSION_DAYS * 24 * 60 * 60
@@ -773,6 +804,40 @@ def quant_terminal_add_trade(req: QuantTradeUpdate):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     db.log_event("info", "quant_trade_manual_recorded", f"{trade['trade_date']} {trade['symbol']} {trade['fingerprint'][:12]}")
     return {"trade": trade, "inserted": inserted, "notice": "手工记录，未与券商成交核对"}
+
+@app.post("/api/quant/predictions", dependencies=[Depends(require_auth)])
+def quant_prediction_create(req: QuantPredictionSnapshotRequest):
+    prediction_id = db.save_quant_prediction(**req.model_dump())
+    return {"ok": True, "id": prediction_id, "status": "待复盘", "notice": "预测快照已保存；只使用截止时间前的数据进行复盘。"}
+
+@app.get("/api/quant/predictions", dependencies=[Depends(require_auth)])
+def quant_prediction_list(limit: int = 2000, target_kind: str | None = None, target_key: str | None = None):
+    return {"items": db.list_quant_predictions(limit, target_kind, target_key)}
+
+@app.get("/api/quant/predictions/{prediction_id}", dependencies=[Depends(require_auth)])
+def quant_prediction_detail(prediction_id: int):
+    item = db.get_quant_prediction(prediction_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="预测快照不存在")
+    return item
+
+@app.post("/api/quant/predictions/{prediction_id}/review", dependencies=[Depends(require_auth)])
+def quant_prediction_review(prediction_id: int, req: QuantPredictionReviewRequest):
+    if not db.review_quant_prediction(prediction_id, req.actual_result):
+        raise HTTPException(status_code=404, detail="预测不存在或已经复盘")
+    return {"ok": True, "id": prediction_id, "status": "已复盘"}
+
+@app.post("/api/quant/executions", dependencies=[Depends(require_auth)])
+def quant_execution_create(req: QuantExecutionRecordRequest):
+    if req.line_type == "real" and not req.verified:
+        # 真实操作允许先录入, 但必须保留未核验状态, 不当作已成交事实。
+        pass
+    record_id = db.save_quant_execution(**req.model_dump())
+    return {"ok": True, "id": record_id, "line_type": req.line_type, "verified": req.verified}
+
+@app.get("/api/quant/executions", dependencies=[Depends(require_auth)])
+def quant_execution_list(limit: int = 2000, line_type: str | None = None, symbol: str | None = None):
+    return {"items": db.list_quant_executions(limit, line_type, symbol)}
 
 
 @app.get("/api/quant/portfolio/minute/{symbol}", dependencies=[Depends(require_auth)])
