@@ -32,7 +32,10 @@ export function useDashboardLayout(): {
     const hasLegacyHomeLayout = normalized.some(item => removedFromHome.has(item.t))
     const defaultIds = new Set(DEFAULT_LAYOUT.map(item => item.i))
     const customItems = normalized.filter(item => !defaultIds.has(item.i) && !removedFromHome.has(item.t))
-    const next = hasLegacyHomeLayout
+    const oldHoldingsBelowMarket = normalized.some(item => item.t === 'market-overview' && item.y === 4)
+      && normalized.some(item => item.t === 'holdings' && item.y >= 20)
+      && normalized.every(item => defaultIds.has(item.i))
+    const next = hasLegacyHomeLayout || oldHoldingsBelowMarket
       ? [...cloneItems(DEFAULT_LAYOUT), ...customItems.map((item, index) => ({ ...item, x: 0, y: 65 + index * Math.max(1, item.h) }))]
       : normalized.filter(item => !removedFromHome.has(item.t))
     if (!next.some(item => item.t === 'market-overview')) {
