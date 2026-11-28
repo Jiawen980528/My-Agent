@@ -1,8 +1,12 @@
 const { request } = require('../../utils/api')
 const app = getApp()
 Page({
-  data: { token: '', status: '未验证', statusClass: 'muted', market: null, marketError: '' },
-  onShow() { this.setData({ token: app.globalData.getToken() }) },
+  data: { token: '', status: '未验证', statusClass: 'muted', market: null, marketError: '', holdings: [], holdingsError: '' },
+  onShow() {
+    const token = app.globalData.getToken()
+    this.setData({ token })
+    if (token) { this.loadMarket(); this.loadHoldings() }
+  },
   onTokenInput(event) { this.setData({ token: event.detail.value }) },
   saveToken() {
     const token = String(this.data.token || '').trim()
@@ -17,6 +21,11 @@ Page({
     request('/api/quant/sentiment')
       .then(data => this.setData({ market: data.current || null, marketError: '' }))
       .catch(error => this.setData({ marketError: error.message || '市场情绪暂不可用' }))
+  },
+  loadHoldings() {
+    request('/api/quant/portfolio/snapshot')
+      .then(data => this.setData({ holdings: (data.items || []).slice(0, 7), holdingsError: '' }))
+      .catch(error => this.setData({ holdingsError: error.message || '我的个股暂不可用' }))
   },
   clearToken() { app.globalData.clearToken(); this.setData({ token: '', status: '已清除令牌', statusClass: 'muted' }) },
 })

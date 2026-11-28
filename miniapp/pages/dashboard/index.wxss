@@ -1,1 +1,5 @@
 @import '../../app.wxss';
+.holding-row { display: flex; justify-content: space-between; align-items: center; padding: 18rpx 0; border-top: 1rpx solid #2b3140; }
+.holding-row:first-of-type { border-top: 0; }
+.right { text-align: right; }
+.block { display: block; margin-top: 4rpx; }
