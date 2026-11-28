@@ -688,7 +688,16 @@ async def fund_flow_sectors(q: str = Query("", max_length=40), limit: int = Quer
         keyword = q.strip().casefold()
         if keyword:
             items = [item for item in items if _board_keyword_match(item, keyword)]
-        return {"items": items[:limit], "total": len(items), "source": "扶摇同花顺行业/概念目录"}
+            # 扶摇目录可能没有覆盖用户当前使用的同花顺/东财别名，
+            # 例如“半导体设备材料”在供应商中会拆成两个目录项，或只保留
+            # 对应指数代码。目录查询不能因为这种命名差异返回空结果：补充
+            # 项只带已核验代码和名称，不填涨跌幅；后续曲线仍必须经过真实
+            # 扶摇/合法板块行情接口核验，避免把别名伪装成实时数据。
+            if not items:
+                fallback = _local_board_catalog(q)
+                existing = {str(item.get("code", "")).upper() for item in items}
+                items = items + [item for item in fallback if str(item.get("code", "")).upper() not in existing]
+        return {"items": items[:limit], "total": len(items), "source": "扶摇同花顺行业/概念目录" if not keyword or items and items[0] in fuyao_cached[1] else "扶摇目录 + 本地已核验别名"}
 
     global _board_catalog_cache
     cached = _board_catalog_cache
