@@ -61,10 +61,29 @@ export function PredictionLab() {
     setAiBusy(true); setMessage('正在锁定截点前数据，再让 AI 生成草稿…')
     try {
       const context = await api.quantPredictionContext({ target_kind: kind, target_key: target.trim(), cutoff_at: new Date(cutoff).toISOString() })
-      setHistoricalContext(context as unknown as Record<string, unknown>)
+      let enrichedContext: Record<string, unknown> = context as unknown as Record<string, unknown>
+      if (['industry', 'concept', 'region'].includes(kind)) {
+        try {
+          const catalogResponse = await fetch(`/quant/api/myagent/fund-flow/sectors?q=${encodeURIComponent(target.trim())}&limit=10`, { credentials: 'include' })
+          const catalog = await catalogResponse.json() as { items?: Array<{ code?: string; name?: string; kind?: string }> }
+          const board = (catalog.items || []).find(item => String(item.name || '').includes(target.trim())) || catalog.items?.[0]
+          if (board?.code) {
+            const boardResponse = await fetch(`/quant/api/myagent/fund-flow/sector-kline?sector=${encodeURIComponent(board.code)}&name=${encodeURIComponent(board.name || target.trim())}&period=daily&days=120`, { credentials: 'include' })
+            const boardData = await boardResponse.json() as { rows?: Array<{ time?: string; date?: string; close?: number; pct?: number; amount?: number }>; source?: string; provider?: string; notice?: string }
+            if (boardResponse.ok) {
+              const cutoffIso = new Date(cutoff).toISOString()
+              const rows = (boardData.rows || []).filter(row => String(row.time || row.date || '').replace(' ', 'T') <= cutoffIso).slice(-60)
+              enrichedContext = { ...enrichedContext, board_context: { code: board.code, name: board.name || target.trim(), provider: boardData.provider, source: boardData.source, rows, notice: boardData.notice, future_data_excluded: true } }
+            }
+          }
+        } catch {
+          enrichedContext = { ...enrichedContext, board_context: { unavailable: true, notice: '板块目录或历史曲线暂不可用，未用当前数据替代' } }
+        }
+      }
+      setHistoricalContext(enrichedContext)
       const response = await fetch('/quant/api/myagent/chat', {
         method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: `请做一份严格的历史截点研究预测草稿。对象类型：${labelOf(kind)}；对象：${target.trim()} ${targetName.trim()}; 截止时间：${cutoff}; 预测周期：${horizon}。下面是服务端按截点过滤的上下文 JSON，只能使用其中已存在的数据；未来新闻只能写成概率情景，不能把未来真实结果当作输入：\n${JSON.stringify(context)}\n请输出：方向（上涨/震荡/下跌/无法判断）、预测区间或条件、关键支撑压力、量价和板块依据、风险失效条件、数据缺失项、置信度。不要给出自动下单指令，数据不足就明确写不足。` }),
+        body: JSON.stringify({ message: `请做一份严格的历史截点研究预测草稿。对象类型：${labelOf(kind)}；对象：${target.trim()} ${targetName.trim()}; 截止时间：${cutoff}; 预测周期：${horizon}。下面是服务端按截点过滤的上下文 JSON，只能使用其中已存在的数据；未来新闻只能写成概率情景，不能把未来真实结果当作输入：\n${JSON.stringify(enrichedContext)}\n请输出：方向（上涨/震荡/下跌/无法判断）、预测区间或条件、关键支撑压力、量价和板块依据、风险失效条件、数据缺失项、置信度。不要给出自动下单指令，数据不足就明确写不足。` }),
       })
       const body = await response.json() as { reply?: string; detail?: string }
       if (!response.ok) throw new Error(body.detail || `AI请求失败 ${response.status}`)
