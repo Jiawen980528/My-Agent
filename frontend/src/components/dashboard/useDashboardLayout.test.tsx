@@ -92,6 +92,22 @@ describe('useDashboardLayout', () => {
     expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(2)
   })
 
+  it('migrates the first market-first layout to the wider market and compact holdings window', () => {
+    prefsData = {
+      dashboard_layout: { v: 1, items: [
+        { i: 'indices', t: 'indices', x: 0, y: 0, w: 12, h: 2 },
+        { i: 'market-overview', t: 'market-overview', x: 0, y: 2, w: 9, h: 18 },
+        { i: 'holdings', t: 'holdings', x: 9, y: 2, w: 3, h: 10 },
+        { i: 'kpi', t: 'kpi', x: 0, y: 20, w: 12, h: 2 },
+      ] },
+    }
+    mountHarness()
+    expect(latest!.items.find(item => item.t === 'market-overview')?.w).toBe(8)
+    expect(latest!.items.find(item => item.t === 'holdings')?.x).toBe(8)
+    expect(latest!.items.find(item => item.t === 'holdings')?.w).toBe(4)
+    expect(latest!.items.find(item => item.t === 'kpi')?.w).toBe(8)
+  })
+
   it('debounces save with blob payload after local edit', () => {
     prefsData = { dashboard_layout: null }
     mountHarness()
@@ -151,3 +167,4 @@ describe('useDashboardLayout', () => {
     expect(latest!.saveError).toBeNull()
   })
 })
+

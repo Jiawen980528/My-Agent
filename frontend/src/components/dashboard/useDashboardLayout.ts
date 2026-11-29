@@ -45,7 +45,10 @@ export function useDashboardLayout(): {
     const oldDefaultMarketFirstLayout = normalized.some(item => item.t === 'market-overview' && item.x === 0 && item.y === 4 && item.w === 8)
       && normalized.some(item => item.t === 'holdings' && item.x === 8 && item.y === 4 && item.w === 4)
       && normalized.every(item => defaultIds.has(item.i))
-    const next = hasLegacyHomeLayout || oldDefaultMarketFirstLayout
+    const oldNarrowMarketLayout = normalized.some(item => item.t === 'market-overview' && item.x === 0 && item.y === 2 && item.w === 9)
+      && normalized.some(item => item.t === 'holdings' && item.x === 9 && item.y === 2 && item.w === 3)
+      && normalized.every(item => defaultIds.has(item.i))
+    const next = hasLegacyHomeLayout || oldDefaultMarketFirstLayout || oldNarrowMarketLayout
       ? cloneItems(DEFAULT_LAYOUT)
       : sanitizeHomeItems(normalized.filter(item => !removedFromHome.has(item.t)))
     if (!next.some(item => item.t === 'market-overview')) {
@@ -83,3 +86,4 @@ export function useDashboardLayout(): {
     retrySave: () => setRetry(value => value + 1),
   }
 }
+
