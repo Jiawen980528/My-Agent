@@ -5,7 +5,7 @@ import { ArrowLeft, Calculator, ImagePlus, LayoutDashboard, Loader2, Plus, Save 
 import { StockPreviewDialog } from '@/components/StockPreviewDialog'
 import { api, type WatchlistImportCandidate } from '@/lib/api'
 
-type Holding = { symbol: string; name: string; sector?: string; quantity: number; cost: number; price?: number; pct?: number; profit?: number; profit_pct?: number }
+type Holding = { symbol: string; name: string; sector?: string; quantity: number; cost: number; price?: number; pct?: number; profit?: number; profit_pct?: number; holding_source?: string | null; is_recorded_holding?: boolean }
 type ExternalRow = { symbol: string; name: string; last?: number | null; change_pct?: number | null; status?: string; as_of?: string | null }
 type ExternalContext = { status?: string; rows?: ExternalRow[]; source?: string; generated_at?: string; notice?: string }
 
@@ -75,6 +75,10 @@ function HoldingTools() {
     const byCode = new Map<string, Holding>()
     for (const item of holdings.data?.items || []) byCode.set(item.symbol.replace(/\D/g, '').slice(-6), item)
     for (const item of snapshot.data?.items || []) {
+      // snapshot also contains the seven default monitoring symbols for charts.
+      // They are not user holdings unless the read-only snapshot marks them as
+      // a confirmed/manual record (quantity and cost alone are not enough).
+      if (item.holding_source == null && item.is_recorded_holding !== true) continue
       const code = item.symbol.replace(/\D/g, '').slice(-6)
       if (!byCode.has(code)) byCode.set(code, { symbol: item.symbol, name: item.name, quantity: Number(item.quantity || 0), cost: Number(item.cost || 0), price: item.price ?? undefined, pct: item.change_pct ?? undefined, profit: item.pnl ?? undefined })
     }
@@ -165,6 +169,7 @@ function CompactHoldingsView() {
     const byCode = new Map<string, Holding>()
     for (const item of holdings.data?.items || []) byCode.set(symbolCode(item.symbol), { ...item, symbol: qualifiedSymbol(item.symbol) })
     for (const item of snapshot.data?.items || []) {
+      if (item.holding_source == null && item.is_recorded_holding !== true) continue
       const code = symbolCode(item.symbol)
       const previous = byCode.get(code)
       if (!previous) {

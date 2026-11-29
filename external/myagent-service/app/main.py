@@ -756,6 +756,7 @@ def quant_portfolio_snapshot():
         items.append({
             "symbol": symbol, "name": quote.get("name") or expected_name,
             "name_verified": bool(quote.get("name")), "holding_source": holding["source"] if holding else None,
+            "is_recorded_holding": holding is not None,
             "quantity": quantity, "available_quantity": holding["available_quantity"] if holding else None,
             "cost": cost, "price": price, "prev_close": prev,
             "change_pct": round((price / prev - 1) * 100, 2) if price and prev else None,
