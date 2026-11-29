@@ -167,7 +167,7 @@ export function HoldingsWidget() {
   })
   return <section className="h-full overflow-auto rounded-card border border-border bg-surface p-3 text-foreground">
     <div className="flex items-center justify-between gap-2">
-      <div><h2 className="text-xs font-semibold">我的个股实时小窗</h2><p className="mt-0.5 text-[10px] text-muted">仅显示已确认的真实持仓 · 实时价格、迷你分时和盈亏 · 点击个股弹出完整行情</p></div>
+      <div><h2 className="text-xs font-semibold">我的个股实时小窗</h2><p className="mt-0.5 text-[10px] text-muted">仅显示已确认的个人持仓 · 不读取暗黑模拟盘 · 点击个股弹出完整行情</p></div>
       <div className="flex items-center gap-1"><select aria-label="持仓排序" value={sort} onChange={e => setSort(e.target.value as typeof sort)} className="rounded-btn border border-border bg-base px-1 py-1 text-[10px]"><option value="manual">原顺序</option><option value="pctAsc">涨幅升序</option><option value="pctDesc">涨幅降序</option><option value="profitAsc">盈亏升序</option><option value="profitDesc">盈亏降序</option></select><Link to="/portfolio-terminal" className="shrink-0 rounded-btn border border-border px-2 py-1 text-[10px] text-accent">管理</Link></div>
     </div>
     {holdings.isLoading && <p className="mt-3 text-xs text-muted">加载持仓…</p>}
@@ -182,7 +182,7 @@ export function HoldingsWidget() {
       <span className={`w-20 text-right ${Number(x.profit) >= 0 ? 'text-danger' : 'text-success'}`}>{x.price ? signed(x.profit) : '—'}<small className="block text-[10px]">{x.price ? `${signed(x.profit_pct)}%` : '暂无报价'}</small></span>
     </div>)}
     <StockPreviewDialog symbol={preview?.symbol ?? null} name={preview?.name} onClose={() => setPreview(null)} onNavigate={(symbol, name) => setPreview({ symbol, name })} />
-    <p className="mt-2 text-[10px] text-muted">{holdings.data?.notice || '行情来源未标注'} · 持仓需手工录入；当前未连接券商账户。看板只做实时摘要，完整录入、截图识别和复盘请进入持仓终端。</p>
+    <p className="mt-2 text-[10px] text-muted">{holdings.data?.notice || '行情来源未标注'} · 看板不显示暗黑模拟盘；持仓需手工录入，完整录入、截图识别和复盘请进入持仓终端。</p>
   </section>
 }
 
