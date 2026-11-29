@@ -89,7 +89,7 @@ describe('useDashboardLayout', () => {
     expect(latest!.items.some(item => item.t === 'portfolio-monitor')).toBe(false)
     expect(latest!.items.some(item => item.t === 'paper-summary')).toBe(false)
     expect(latest!.items.find(item => item.t === 'market-overview')?.y).toBe(2)
-    expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(30)
+    expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(20)
   })
 
   it('does not restore standalone portfolio or paper pages into the market home', () => {
@@ -136,6 +136,26 @@ describe('useDashboardLayout', () => {
     expect(latest!.items.find(item => item.t === 'holdings')?.x).toBe(8)
     expect(latest!.items.find(item => item.t === 'holdings')?.w).toBe(4)
     expect(latest!.items.find(item => item.t === 'kpi')?.w).toBe(6)
+  })
+
+  it('migrates an older large layout missing cockpit evidence to the market cockpit', () => {
+    prefsData = {
+      dashboard_layout: { v: 1, items: [
+        { i: 'indices', t: 'indices', x: 0, y: 0, w: 12, h: 2 },
+        { i: 'market-overview', t: 'market-overview', x: 0, y: 2, w: 8, h: 18 },
+        { i: 'kpi', t: 'kpi', x: 0, y: 20, w: 12, h: 2 },
+        { i: 'gainers', t: 'gainers', x: 0, y: 22, w: 3, h: 10 },
+        { i: 'losers', t: 'losers', x: 3, y: 22, w: 3, h: 10 },
+        { i: 'turnover', t: 'turnover', x: 6, y: 22, w: 3, h: 10 },
+        { i: 'activity', t: 'activity', x: 9, y: 22, w: 3, h: 10 },
+        { i: 'fund-flow', t: 'fund-flow', x: 0, y: 32, w: 6, h: 13 },
+      ] },
+    }
+    mountHarness()
+    expect(latest!.items).toEqual(DEFAULT_LAYOUT)
+    expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(20)
+    expect(latest!.items.find(item => item.t === 'auction-benchmark')).toBeDefined()
+    expect(latest!.items.find(item => item.t === 'recommendations')).toBeDefined()
   })
 
   it('debounces save with blob payload after local edit', () => {
@@ -197,3 +217,4 @@ describe('useDashboardLayout', () => {
     expect(latest!.saveError).toBeNull()
   })
 })
+
