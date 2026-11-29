@@ -50,7 +50,7 @@ export function useDashboardLayout(): {
     // 仍保留在各自页面，但不再自动塞进首页，避免首页被个人模拟内容淹没。
     const removedFromHome = new Set(['paper-summary', 'portfolio-monitor'])
     const legacyLargeHomeWidgets = new Set([
-      'distribution', 'radar', 'recommendations', 'market-news', 'fund-flow', 'sector-watch', 'page-panel',
+      'distribution', 'radar', 'recommendations', 'market-news', 'fund-flow', 'sector-watch',
     ])
     const defaultIds = new Set(DEFAULT_LAYOUT.map(item => item.i))
     const hasLegacyHomeLayout = normalized.some(item => removedFromHome.has(item.t) || isStandalonePortfolioPage(item))

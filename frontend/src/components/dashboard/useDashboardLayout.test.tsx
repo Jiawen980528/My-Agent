@@ -106,6 +106,19 @@ describe('useDashboardLayout', () => {
     expect(latest!.items.some(item => item.t === 'holdings')).toBe(true)
   })
 
+  it('keeps a user-added custom page panel instead of treating it as a legacy portfolio window', () => {
+    prefsData = {
+      dashboard_layout: { v: 1, items: [
+        { i: 'indices', t: 'indices', x: 0, y: 0, w: 12, h: 2 },
+        { i: 'custom-page', t: 'page-panel', x: 0, y: 2, w: 6, h: 8, p: { path: '/regime', title: '市场状态' } },
+      ] },
+    }
+    mountHarness()
+    expect(latest!.items.find(item => item.i === 'custom-page')).toMatchObject({ t: 'page-panel', p: { path: '/regime' } })
+    expect(latest!.items.some(item => item.t === 'market-overview')).toBe(true)
+    expect(latest!.items.some(item => item.t === 'holdings')).toBe(true)
+  })
+
   it('migrates the first market-first layout to the wider market and compact holdings window', () => {
     prefsData = {
       dashboard_layout: { v: 1, items: [
