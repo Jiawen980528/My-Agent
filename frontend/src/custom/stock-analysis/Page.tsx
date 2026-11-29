@@ -249,8 +249,47 @@ function StockAnalysisBoard({ symbol }: { symbol: string }) {
           defaultLevelTypes={['sr', 'pivot', 'keltner_s']}
           height={480}
         />
+        <TechnicalSummary row={last} series={levelsQ.data?.series} seriesDates={levelsQ.data?.dates} />
       </div>
     </div>
+  )
+}
+
+/** 个股分析页的统一技术指标摘要；缺失数据保持“—”，不使用 0 伪造读数。 */
+function TechnicalSummary({ row, series, seriesDates }: { row: any; series?: any; seriesDates?: string[] }) {
+  const value = (candidate: unknown, digits = 2) => {
+    const number = Number(candidate)
+    return Number.isFinite(number) ? number.toFixed(digits) : '—'
+  }
+  const lastSeriesValue = (values?: unknown[]) => {
+    if (!Array.isArray(values)) return null
+    for (let index = values.length - 1; index >= 0; index -= 1) {
+      const number = Number(values[index])
+      if (Number.isFinite(number)) return number
+    }
+    return null
+  }
+  const boll = series?.boll
+  const bollUpper = lastSeriesValue(boll?.upper)
+  const bollMid = lastSeriesValue(boll?.mid)
+  const bollLower = lastSeriesValue(boll?.lower)
+  const kdjK = row?.kdj_k ?? row?.k
+  const kdjD = row?.kdj_d ?? row?.d
+  const kdjJ = row?.kdj_j ?? row?.j
+  return (
+    <section className="mt-3 rounded-lg border border-border/40 bg-base/20 px-3 py-2" aria-label="技术指标摘要">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <b className="text-[11px]">技术指标 · {row?.date || '最新交易日'}</b>
+        <span className="text-[10px] text-muted">日线 · {seriesDates?.length ? `指标序列 ${seriesDates.length} 根` : '序列未返回'}</span>
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-2 text-[10px] sm:grid-cols-4">
+        <div className="rounded border border-border/50 bg-surface/50 p-2"><span className="text-muted">MACD</span><div className="mt-1 font-mono">DIF {value(row?.macd_dif, 3)}</div><div className="font-mono">DEA {value(row?.macd_dea, 3)}</div><div className="font-mono">柱 {value(row?.macd_hist, 3)}</div></div>
+        <div className="rounded border border-border/50 bg-surface/50 p-2"><span className="text-muted">KDJ</span><div className="mt-1 font-mono">K {value(kdjK, 1)}</div><div className="font-mono">D {value(kdjD, 1)}</div><div className="font-mono">J {value(kdjJ, 1)}</div></div>
+        <div className="rounded border border-border/50 bg-surface/50 p-2"><span className="text-muted">RSI</span><div className="mt-1 font-mono">RSI6 {value(row?.rsi_6, 1)}</div><div className="font-mono">RSI14 {value(row?.rsi_14, 1)}</div><div className="font-mono">RSI24 {value(row?.rsi_24, 1)}</div></div>
+        <div className="rounded border border-border/50 bg-surface/50 p-2"><span className="text-muted">BOLL</span><div className="mt-1 font-mono">上 {value(bollUpper)}</div><div className="font-mono">中 {value(bollMid)}</div><div className="font-mono">下 {value(bollLower)}</div></div>
+      </div>
+      <p className="mt-2 text-[10px] text-muted">指标来自当前日 K 与独立指标序列；数据不足时显示“—”，不会用普通涨跌幅替代技术指标。</p>
+    </section>
   )
 }
 
