@@ -14,7 +14,7 @@ Page({
     app.globalData.setToken(token)
     this.setData({ status: '验证中…', statusClass: 'muted' })
     request('/quant/tickflow/status')
-      .then(() => { this.setData({ status: '已连接，可读取研究数据', statusClass: 'success' }); this.loadMarket() })
+      .then(() => { this.setData({ status: '已连接，可读取研究数据', statusClass: 'success' }); this.loadMarket(); this.loadHoldings() })
       .catch(error => this.setData({ status: error.message || '令牌无效或服务不可用', statusClass: 'error' }))
   },
   loadMarket() {
@@ -33,5 +33,5 @@ Page({
       }))
       .catch(error => this.setData({ holdingsError: error.message || '我的个股暂不可用' }))
   },
-  clearToken() { app.globalData.clearToken(); this.setData({ token: '', status: '已清除令牌', statusClass: 'muted' }) },
+  clearToken() { app.globalData.clearToken(); this.setData({ token: '', status: '已清除令牌', statusClass: 'muted', market: null, holdings: [], holdingsSource: '', marketError: '', holdingsError: '' }) },
 })
