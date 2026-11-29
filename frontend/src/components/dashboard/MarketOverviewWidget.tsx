@@ -287,6 +287,12 @@ export function MarketOverviewWidget({ data, tradeDate }: { data: OverviewMarket
                 <div className="mt-0.5 line-clamp-2 text-[9px] text-muted">{item.detail}</div>
               </button>)}
             </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-border/60 bg-base/40 px-1.5 py-1 text-[9px]">
+              <span className="font-medium text-secondary">历史经验</span>
+              <span className="text-muted">成交额预测已复盘 {forecastReviews.data?.summary?.resolved ?? 0} 次</span>
+              <span className={forecastReviews.data?.summary?.success_rate == null ? 'text-warning' : 'text-bull'}>区间命中率 {forecastReviews.data?.summary?.success_rate == null ? '样本不足' : `${forecastReviews.data.summary.success_rate}%`}</span>
+              <span className="text-muted">待复盘 {forecastReviews.data?.summary?.pending ?? 0} 次；仅作历史证据，不回填当前预测</span>
+            </div>
           </div>
           <div className="rounded border border-border bg-elevated/35 p-2">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-1"><b className="text-xs">预测中心</b><span className="text-[9px] text-muted">三种口径分开显示 · 预测时段：当前时点 → 当日收盘</span></div>
