@@ -1433,10 +1433,13 @@ def ext_series(
     symbols: str | None = Query(None, description="逗号分隔标的过滤, 缺省全表"),
     days: int = Query(10, ge=1, le=60, description="日级粒度的近 N 日窗口"),
     granularity: Literal["auto", "intraday", "daily"] = "auto",
+    # 保持普通 bool 默认值，便于内部任务/单元测试直接调用函数时不把 Query 对象当真值。
+    multi_day: bool = False,
 ):
     """扩展列迷你图序列 — 列级显示粒度优先, auto 沿用表的默认粒度。
 
     - intraday (日内多盘, 如集合竞价): 每标的一天的 [HH:MM:SS, value] 点列;
+      显式 multi_day=true 时返回近 N 个分区, 时间点带 YYYY-MM-DD 前缀;
     - daily (日级别, 如主力净流入每日值): 每标的近 N 日、每日一值
       [YYYY-MM-DD, value] — 按业务日期分日, 缺少日期列时使用分区日期;
       无需 time_field, 同日多行取末个非空值 (日末定型语义)。
@@ -1457,21 +1460,25 @@ def ext_series(
     if not time_field:
         raise HTTPException(400, "仅配置了时间列 (time_field) 的时序扩展表支持序列查询")
 
-    if date:
-        day = _partition_date(date)
-        path = data_dir / "ext_data" / config_id / "timeseries" / f"date={day}" / "part.parquet"
-        if not path.exists():
-            return {"config_id": config_id, "field": field, "granularity": "intraday", "date": day, "items": {}}
-    else:
-        df_all, active = _read_ext_dataframe(config, data_dir)
-        day = active
-        if df_all.is_empty():
-            return {"config_id": config_id, "field": field, "granularity": "intraday", "date": day, "items": {}}
-        path = None
-
-    df = pl.read_parquet(path) if path else df_all
+    base = data_dir / "ext_data" / config_id / "timeseries"
+    partitions = sorted(
+        d.name[5:]
+        for d in base.iterdir()
+        if d.is_dir() and d.name.startswith("date=") and (d / "part.parquet").exists()
+    ) if base.exists() else []
+    target = _partition_date(date) if date else (partitions[-1] if partitions else None)
+    if target:
+        partitions = [p for p in partitions if p <= target]
+    selected = partitions[-days:] if multi_day else (partitions[-1:] if partitions else [])
+    if not selected:
+        return {"config_id": config_id, "field": field, "granularity": "intraday", "date": target, "items": {}}
+    frames = [
+        pl.read_parquet(base / f"date={part}" / "part.parquet").with_columns(pl.lit(part).alias("_partition_day"))
+        for part in selected
+    ]
+    df = pl.concat(frames, how="diagonal_relaxed")
     if df.is_empty() or field not in df.columns or time_field not in df.columns:
-        return {"config_id": config_id, "field": field, "granularity": "intraday", "date": day, "items": {}}
+        return {"config_id": config_id, "field": field, "granularity": "intraday", "date": selected[-1], "items": {}}
 
     if symbols:
         wanted = [s.strip() for s in symbols.split(",") if s.strip()]
@@ -1479,10 +1486,11 @@ def ext_series(
 
     ts = pl.col(time_field).cast(pl.Utf8)
     tod = pl.when(ts.str.len_chars() >= 11).then(ts.str.slice(11, 8)).otherwise(ts)
+    display_time = pl.col("_partition_day") + pl.lit(" ") + tod if multi_day and len(selected) > 1 else tod
     points = (
         df.select(
             pl.col("symbol").cast(pl.Utf8).alias("symbol"),
-            tod.alias("t"),
+            display_time.alias("t"),
             pl.col(field).cast(pl.Float64).alias("v"),
         )
         .filter(pl.col("v").is_not_null() & pl.col("t").is_not_null())
@@ -1491,7 +1499,14 @@ def ext_series(
     items: dict[str, list[list[str | float]]] = {}
     for row in points.select("symbol", "t", "v").iter_rows(named=True):
         items.setdefault(row["symbol"], []).append([row["t"], float(row["v"])])
-    return {"config_id": config_id, "field": field, "granularity": "intraday", "date": day, "items": items}
+    return {
+        "config_id": config_id,
+        "field": field,
+        "granularity": "intraday",
+        "date": f"{selected[0]}..{selected[-1]}" if len(selected) > 1 else selected[0],
+        "days": len(selected),
+        "items": items,
+    }
 
 
 @router.post("/detect-fields")

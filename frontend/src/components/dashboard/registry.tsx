@@ -199,7 +199,7 @@ function AuctionBenchmarkWidget({ ctx }: { ctx: WidgetCtx }) {
   const volumeField = auctionConfig?.fields.find(field => /量|额|vol|amount|match/i.test(`${field.name} ${field.label}`))
   const auctionVolume = useQuery({
     queryKey: ['dashboard-auction-volume', auctionConfig?.id, volumeField?.name, date ?? 'latest'],
-    queryFn: () => api.extDataSeries(auctionConfig!.id, volumeField!.name, date, undefined, 5, 'intraday'),
+    queryFn: () => api.extDataSeries(auctionConfig!.id, volumeField!.name, date, undefined, 5, 'intraday', true),
     enabled: !!auctionConfig && !!volumeField,
     staleTime: 30_000,
   })

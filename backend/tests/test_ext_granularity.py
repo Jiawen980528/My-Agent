@@ -277,6 +277,23 @@ def test_series_can_display_daily_default_table_as_intraday_if_snapshots_exist(s
     assert ExtConfigStore(store).get("flow").pull.granularity == "daily"
 
 
+def test_series_intraday_explicit_multi_day_keeps_date_in_points(store):
+    ExtConfigStore(store).upsert(_config(time_field="ts", granularity="intraday"))
+    for day, values in [("2026-11-04", [1.0, 2.0]), ("2026-11-05", [3.0, 4.0])]:
+        _write_part(store, "flow", day, pl.DataFrame({
+            "symbol": ["600000.SH"] * 2, "net": values, "ts": ["09:20:00", "09:25:00"],
+        }))
+    res = ext_api.ext_series(
+        _request(store), "flow", field="net", date="2026-11-05", days=2,
+        symbols="600000.SH", granularity="intraday", multi_day=True,
+    )
+    assert res["date"] == "2026-11-04..2026-11-05"
+    assert res["items"]["600000.SH"] == [
+        ["2026-11-04 09:20:00", 1.0], ["2026-11-04 09:25:00", 2.0],
+        ["2026-11-05 09:20:00", 3.0], ["2026-11-05 09:25:00", 4.0],
+    ]
+
+
 def test_series_intraday_override_requires_time_field(store):
     from fastapi import HTTPException
 
