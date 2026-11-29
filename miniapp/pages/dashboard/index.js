@@ -3,10 +3,15 @@ const app = getApp()
 Page({
   data: { token: '', status: '未验证', statusClass: 'muted', market: null, marketError: '', holdings: [], holdingsSource: '', holdingsError: '' },
   onShow() {
+    this.onHide()
     const token = app.globalData.getToken()
     this.setData({ token })
-    if (token) { this.loadMarket(); this.loadHoldings() }
+    if (token) {
+      this.loadMarket(); this.loadHoldings()
+      this.refreshTimer = setInterval(() => { this.loadMarket(); this.loadHoldings() }, 30000)
+    }
   },
+  onHide() { if (this.refreshTimer) { clearInterval(this.refreshTimer); this.refreshTimer = null } },
   onTokenInput(event) { this.setData({ token: event.detail.value }) },
   saveToken() {
     const token = String(this.data.token || '').trim()

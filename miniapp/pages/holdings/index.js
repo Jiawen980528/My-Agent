@@ -7,7 +7,8 @@ Page({
     items: [], source: '', error: '', busy: false, ocrBusy: false, candidates: [],
     code: '', name: '', quantity: '', cost: '', selected: '',
   },
-  onShow() { this.load() },
+  onShow() { this.onHide(); this.load(); this.refreshTimer = setInterval(() => this.load(), 30000) },
+  onHide() { if (this.refreshTimer) { clearInterval(this.refreshTimer); this.refreshTimer = null } },
   load() {
     this.setData({ error: '' })
     request('/quant/portfolio/snapshot')
