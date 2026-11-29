@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { BarChart3, Bot, ExternalLink, Globe2, Info, LineChart, RefreshCw } from 'lucide-react'
 import { EChartsIntraday } from '@/components/EChartsIntraday'
-import { api, type OverviewMarket } from '@/lib/api'
+import { api, type KlineRow, type OverviewMarket } from '@/lib/api'
 import { QK } from '@/lib/queryKeys'
 import { startReviewGeneration, isReviewGenerating } from '@/lib/reviewStore'
 import { useReviewState } from '@/lib/useReviewStore'
@@ -61,6 +61,27 @@ function armsLabel(value: number | null | undefined): string {
   return value.toFixed(2)
 }
 
+function averageClose(rows: KlineRow[], length: number): number | null {
+  const values = rows.slice(-length).map(row => Number(row.close)).filter(Number.isFinite)
+  return values.length >= length ? values.reduce((sum, value) => sum + value, 0) / values.length : null
+}
+
+function keyLevels(rows: KlineRow[]) {
+  const valid = rows.filter(row => Number.isFinite(Number(row.close))).slice(-20)
+  const latest = Number(valid.at(-1)?.close)
+  if (!valid.length || !Number.isFinite(latest)) return null
+  const lows = valid.map(row => Number(row.low)).filter(Number.isFinite)
+  const highs = valid.map(row => Number(row.high)).filter(Number.isFinite)
+  const support = lows.length ? Math.min(...lows) : null
+  const resistance = highs.length ? Math.max(...highs) : null
+  const ma10 = averageClose(rows, 10)
+  const ma20 = averageClose(rows, 20)
+  const position = support != null && resistance != null && resistance > support
+    ? Math.max(0, Math.min(100, (latest - support) / (resistance - support) * 100))
+    : null
+  return { latest, support, resistance, ma10, ma20, position, date: valid.at(-1)?.date }
+}
+
 export function MarketOverviewWidget({ data, tradeDate }: { data: OverviewMarket; tradeDate?: string }) {
   const [selectedSymbol, setSelectedSymbol] = useState(INDEXES[0].symbol)
   const [forecastTab, setForecastTab] = useState<'model' | 'ai' | 'public'>('model')
@@ -69,6 +90,12 @@ export function MarketOverviewWidget({ data, tradeDate }: { data: OverviewMarket
     queryFn: () => api.indexMinute(selectedSymbol, tradeDate),
     refetchInterval: 60_000,
     staleTime: 30_000,
+  })
+  const daily = useQuery({
+    queryKey: ['dashboard-market-index-daily', selectedSymbol],
+    queryFn: () => api.indexDaily(selectedSymbol, 120),
+    refetchInterval: 300_000,
+    staleTime: 120_000,
   })
   const volume = useQuery({
     queryKey: QK.marketVolumeForecast(tradeDate),
@@ -116,6 +143,7 @@ export function MarketOverviewWidget({ data, tradeDate }: { data: OverviewMarket
     : null
   const sourceText = minute.data?.source ?? data.quote_status?.source ?? '分钟数据源未标注'
   const state = marketState(data, chartRows)
+  const levels = useMemo(() => keyLevels(daily.data?.rows ?? []), [daily.data?.rows])
   const marketStats = useMemo(() => [
     { label: '今日市场状态', value: state.label, sub: state.detail, cls: state.cls },
     { label: '当前成交额', value: hasMarketSnapshot ? fmtBigNum(data.amount.total) : '不可用', sub: hasMarketSnapshot ? '点击右侧预测' : '未连接实时行情', cls: 'text-foreground' },
@@ -271,6 +299,23 @@ export function MarketOverviewWidget({ data, tradeDate }: { data: OverviewMarket
             <span>最后时间：{chartRows.at(-1)?.datetime ?? '—'}</span>
             <span className={hasLeadingLine ? 'text-warning' : 'text-muted'}>题材/等权线：{hasLeadingLine ? `全市场真实快照等权参考 · 覆盖 ${minute.data?.leading_coverage ?? 0} 只` : '当前覆盖不足，未生成'}</span>
             <span className="text-warning">非交易时段请勿将历史曲线当作实时行情</span>
+          </div>
+          <div className="mt-2 rounded border border-border/70 bg-elevated/35 p-2 text-[10px]">
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
+              <b>日线关键位 · 只用真实指数日K</b>
+              <span className="text-muted">{daily.data?.source ?? (daily.isLoading ? '读取中…' : '不可用')} · {levels?.date ?? '—'}</span>
+            </div>
+            {levels ? <>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+                <span className="rounded bg-base/70 p-1.5">最新<br /><b className="font-mono">{levels.latest.toFixed(2)}</b></span>
+                <span className="rounded bg-base/70 p-1.5">MA10<br /><b className={levels.ma10 != null && levels.latest >= levels.ma10 ? 'font-mono text-bull' : 'font-mono text-bear'}>{levels.ma10 == null ? '—' : levels.ma10.toFixed(2)}</b></span>
+                <span className="rounded bg-base/70 p-1.5">MA20<br /><b className={levels.ma20 != null && levels.latest >= levels.ma20 ? 'font-mono text-bull' : 'font-mono text-bear'}>{levels.ma20 == null ? '—' : levels.ma20.toFixed(2)}</b></span>
+                <span className="rounded bg-base/70 p-1.5">近20日支撑<br /><b className="font-mono text-bull">{levels.support == null ? '—' : levels.support.toFixed(2)}</b></span>
+                <span className="rounded bg-base/70 p-1.5">近20日压力<br /><b className="font-mono text-bear">{levels.resistance == null ? '—' : levels.resistance.toFixed(2)}</b></span>
+              </div>
+              <div className="mt-1.5 flex items-center gap-2 text-[9px] text-muted"><span className="shrink-0">区间位置</span><span className="h-1.5 flex-1 overflow-hidden rounded bg-base"><span className="block h-full rounded bg-accent" style={{ width: `${levels.position ?? 0}%` }} /></span><span>{levels.position == null ? '—' : `${levels.position.toFixed(0)}%`}</span></div>
+              <p className="mt-1 text-[9px] text-secondary">{levels.ma20 != null && levels.latest >= levels.ma20 ? '指数在 MA20 上方，趋势偏强但仍需量能确认。' : levels.ma20 != null ? '指数在 MA20 下方，优先观察压力位，避免把反弹直接当作反转。' : '均线样本不足，暂不生成方向判断。'} 支撑/压力为近20个真实日K的最低/最高价，不是交易指令。</p>
+            </> : <p className="text-warning">{daily.isLoading ? '正在读取指数日线…' : '暂无可用指数日线，未编造支撑、压力或均线。'}</p>}
           </div>
         </div>
 
