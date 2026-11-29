@@ -129,8 +129,10 @@ class QuantRecommendationSnapshotRequest(BaseModel):
     valid_until: str = Field(min_length=1, max_length=80)
     generated_at: str = Field(min_length=1, max_length=80)
     data_source: str = Field(min_length=1, max_length=200)
-    symbols: list[str] = Field(min_length=1, max_length=5)
-    payload: list[dict] = Field(min_length=1, max_length=5)
+    # “最终推荐”必须是 3–5 只。少于 3 只仍可在页面作为研究候选展示，
+    # 但不能落成成功率统计快照，避免把候选不足误当作完整推荐日。
+    symbols: list[str] = Field(min_length=3, max_length=5)
+    payload: list[dict] = Field(min_length=3, max_length=5)
 class QuantRecommendationReviewRequest(BaseModel):
     observations: list[dict] = Field(min_length=1, max_length=5)
     note: str = Field(default="", max_length=1000)
@@ -1143,8 +1145,14 @@ def quant_recommendation_snapshot(req: QuantRecommendationSnapshotRequest):
     """Persist a research-only recommendation snapshot; it never creates an order."""
     if len(req.symbols) != len(req.payload):
         raise HTTPException(status_code=400, detail="候选代码与候选内容数量不一致")
+    normalized_symbols = [re.sub(r"\D", "", str(symbol)) for symbol in req.symbols]
+    if len(set(normalized_symbols)) != len(normalized_symbols):
+        raise HTTPException(status_code=400, detail="最终推荐不能包含重复标的")
     if any(not re.fullmatch(r"\d{6}", str(symbol)) for symbol in req.symbols):
         raise HTTPException(status_code=400, detail="候选代码格式不正确")
+    payload_symbols = [re.sub(r"\D", "", str(item.get("symbol", ""))) for item in req.payload]
+    if payload_symbols != normalized_symbols:
+        raise HTTPException(status_code=400, detail="候选代码与候选内容顺序或标的范围不一致")
     snapshot_id = db.save_quant_recommendation_snapshot(
         scan_id=req.scan_id, recommendation_slot=req.recommendation_slot, period=req.period, valid_until=req.valid_until,
         generated_at=req.generated_at, data_source=req.data_source,
