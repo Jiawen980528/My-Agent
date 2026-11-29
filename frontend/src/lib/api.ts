@@ -604,6 +604,11 @@ export interface MarketVolumeForecast {
   covered_symbol_count?: number
   symbol_count?: number
   historical_days_available?: number
+  prior_session_amount?: number
+  historical_median_amount?: number
+  current_vs_prior_pct?: number
+  current_vs_historical_median_pct?: number
+  comparison_notice?: string
   data_is_real?: boolean
   reason?: string
 }
