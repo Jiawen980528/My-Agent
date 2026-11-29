@@ -42,6 +42,23 @@ quant_jobs_lock = threading.Lock()
 ICP_NUMBER = "鄂ICP备2026032696号"
 
 
+def _prediction_datetime(value: object, fallback_tz=None) -> datetime | None:
+    """Parse timestamps before historical-cutoff comparisons."""
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    raw = raw.replace("Z", "+00:00")
+    if "T" not in raw and " " in raw:
+        raw = raw.replace(" ", "T", 1)
+    try:
+        parsed = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=fallback_tz or datetime.now().astimezone().tzinfo)
+    return parsed
+
+
 def _with_icp_footer(html: str, *, dark: bool = False) -> str:
     color = "#8fa2bd" if dark else "#667085"
     background = "rgba(10, 16, 24, .94)" if dark else "rgba(255, 255, 255, .94)"
@@ -837,11 +854,9 @@ def quant_prediction_context(req: QuantPredictionContextRequest):
     unless a matching historical snapshot exists; it never substitutes today's
     quote for a historical value.
     """
-    try:
-        cutoff = req.cutoff_at.replace("Z", "+00:00")
-        cutoff_dt = datetime.fromisoformat(cutoff)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail="预测截点格式无效") from exc
+    cutoff_dt = _prediction_datetime(req.cutoff_at)
+    if cutoff_dt is None:
+        raise HTTPException(status_code=400, detail="预测截点格式无效")
     cutoff_date = cutoff_dt.date().isoformat()
     code_match = re.search(r"(?<!\d)(\d{6})(?:\.(?:SH|SZ|BJ|SS))?", req.target_key.upper())
     bars: list[dict] = []
@@ -888,10 +903,17 @@ def quant_prediction_context(req: QuantPredictionContextRequest):
     news: list[dict] = []
     with db.session() as connection:
         rows = connection.execute(
-            "SELECT title,source,published_at FROM quant_news_items WHERE published_at <= ? ORDER BY published_at DESC LIMIT 100",
-            (cutoff_dt.isoformat(),),
+            "SELECT title,source,published_at FROM quant_news_items "
+            "ORDER BY published_at DESC LIMIT 500"
         ).fetchall()
-        news = [dict(row) for row in rows]
+    # SQL string ordering is unsafe when rows mix a space separator, ``T`` and
+    # timezone offsets. Parse first, then apply the actual historical cutoff.
+    news_rows = []
+    for row in rows:
+        published_at = _prediction_datetime(row["published_at"], cutoff_dt.tzinfo)
+        if published_at is not None and published_at <= cutoff_dt:
+            news_rows.append((published_at, dict(row)))
+    news = [item for _, item in sorted(news_rows, key=lambda item: item[0], reverse=True)[:100]]
     return {
         "target_kind": req.target_kind, "target_key": req.target_key, "cutoff_at": req.cutoff_at,
         "source": source, "bars": bars, "sentiment": sentiment[-30:], "news": news,

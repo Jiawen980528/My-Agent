@@ -12,6 +12,14 @@ def _use_temp_db(monkeypatch, tmp_path):
 def test_prediction_context_excludes_future_bars_and_news(monkeypatch, tmp_path):
     _use_temp_db(monkeypatch, tmp_path)
     today = datetime.now().astimezone().date().isoformat()
+    with db.session() as connection:
+        connection.executemany(
+            "INSERT INTO quant_news_items(url,title,source,published_at,fetched_at) VALUES(?,?,?,?,?)",
+            [
+                ("https://example.test/past", "截点前新闻", "test", f"{today} 09:30:00", f"{today} 09:45:00"),
+                ("https://example.test/future", "截点后新闻", "test", f"{today} 10:00:00", f"{today} 10:00:00"),
+            ],
+        )
     monkeypatch.setattr(
         main.market,
         "get_daily_kline",
@@ -37,6 +45,7 @@ def test_prediction_context_excludes_future_bars_and_news(monkeypatch, tmp_path)
     assert result["future_data_excluded"] is True
     assert result["source"] == "公开历史分时（截点过滤）"
     assert [row["close"] for row in result["bars"]] == [10.1]
+    assert [row["title"] for row in result["news"]] == ["截点前新闻"]
     assert all(str(row.get("date", "")) <= cutoff.replace("T", " ").replace("+08:00", "")
                for row in result["bars"])
 
