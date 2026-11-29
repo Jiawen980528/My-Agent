@@ -73,7 +73,7 @@ describe('useDashboardLayout', () => {
     expect(latest!.items.some(item => item.t === 'holdings')).toBe(true)
     expect(latest!.items.some(item => item.t === 'paper-summary')).toBe(false)
     expect(latest!.items.some(item => item.t === 'portfolio-monitor')).toBe(false)
-    expect(latest!.items.some(item => item.t === 'recommendations')).toBe(false)
+    expect(latest!.items.some(item => item.t === 'recommendations')).toBe(true)
     expect(latest!.items.some(item => item.t === 'page-panel')).toBe(false)
   })
 
@@ -132,7 +132,7 @@ describe('useDashboardLayout', () => {
     expect(latest!.items.find(item => item.t === 'market-overview')?.w).toBe(8)
     expect(latest!.items.find(item => item.t === 'holdings')?.x).toBe(8)
     expect(latest!.items.find(item => item.t === 'holdings')?.w).toBe(4)
-    expect(latest!.items.find(item => item.t === 'kpi')?.w).toBe(12)
+    expect(latest!.items.find(item => item.t === 'kpi')?.w).toBe(4)
   })
 
   it('debounces save with blob payload after local edit', () => {

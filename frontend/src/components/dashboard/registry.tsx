@@ -443,5 +443,8 @@ export const DEFAULT_LAYOUT: DashboardItem[] = [
   { i: 'ladder', t: 'ladder', x: 0, y: 30, w: 4, h: 10 },
   { i: 'trend', t: 'trend', x: 4, y: 30, w: 4, h: 10 },
   { i: 'holdings', t: 'holdings', x: 8, y: 30, w: 4, h: 10 },
-  { i: 'kpi', t: 'kpi', x: 0, y: 40, w: 12, h: 2 },
+  // 首屏直接给出“怎么做”的证据链：当前推荐、AI状态、历史命中与待复盘样本。
+  // 个股详情仍通过点击进入独立个股页，避免把看板挤成个股明细页。
+  { i: 'recommendations', t: 'recommendations', x: 0, y: 40, w: 8, h: 12 },
+  { i: 'kpi', t: 'kpi', x: 8, y: 40, w: 4, h: 2 },
 ]
