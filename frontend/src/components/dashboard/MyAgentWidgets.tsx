@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { MiniIntraday } from '@/components/stock-table/MiniIntraday'
 import { StockPreviewDialog } from '@/components/StockPreviewDialog'
 import type { MinuteKlineRow } from '@/lib/api'
@@ -9,6 +9,7 @@ const API = '/quant/api/myagent/quant'
 const MYAGENT_ROOT = '/quant/api/myagent'
 
 type Holding = { symbol: string; name: string; sector: string; quantity: number; cost: number; price?: number; pct?: number; profit?: number; profit_pct?: number }
+type HoldingBoardImpact = { board?: { name?: string | null; code?: string | null } | null; rows?: { close?: number | null }[]; market?: { status?: string; score?: number | null; label?: string | null }; leaders?: { name?: string | null; pct?: number | null }[]; flow?: { main_yi?: number | null }[]; flow_status?: string; source?: string }
 type Sector = { sector: string; theme: string }
 type SectorStock = { symbol: string; name: string; price: number; pct: number; volume_ratio: number; turnover: number }
 type SectorSnapshot = { sector: string; generated_at: string; source: string; items: SectorStock[] }
@@ -158,6 +159,14 @@ export function HoldingsWidget() {
   if (sort === 'pctDesc') rows.sort((a, b) => Number(b.pct ?? 0) - Number(a.pct ?? 0))
   if (sort === 'profitAsc') rows.sort((a, b) => Number(a.profit ?? 0) - Number(b.profit ?? 0))
   if (sort === 'profitDesc') rows.sort((a, b) => Number(b.profit ?? 0) - Number(a.profit ?? 0))
+  const boardImpacts = useQueries({
+    queries: rows.map(row => ({
+      queryKey: ['myagent-quant-holding-board-impact', row.symbol],
+      queryFn: () => getJson<HoldingBoardImpact>(`${API}/portfolio/board/${encodeURIComponent(row.symbol)}`),
+      staleTime: 30_000,
+      refetchInterval: 60_000,
+    })),
+  })
   const minute = useQuery({
     queryKey: ['myagent-quant-holding-minutes', rows.map(row => qualified(row.symbol)).sort().join(','), latestMarketDay()],
     queryFn: () => getJson<MinuteBatch>(`${API}/portfolio/minute-batch?trade_date=${latestMarketDay()}`),
@@ -173,14 +182,23 @@ export function HoldingsWidget() {
     {holdings.isLoading && <p className="mt-3 text-xs text-muted">加载持仓…</p>}
     {holdings.error && <p className="mt-3 text-xs text-danger">{(holdings.error as Error).message}</p>}
     {!rows.length && !holdings.isLoading && !holdings.error && <p className="mt-4 text-xs text-muted">暂无持仓记录。请到“管理”进入持仓终端录入。</p>}
-    {rows.map(x => <div key={x.symbol} className="mt-2 grid w-full grid-cols-[minmax(0,1fr)_112px_auto_auto] items-center gap-2 border-t border-border pt-2 text-left text-xs">
+    {rows.map((x, index) => {
+      const impact = boardImpacts[index]?.data
+      const boardRows = impact?.rows ?? []
+      const boardStart = Number(boardRows[0]?.close)
+      const boardEnd = Number(boardRows.at(-1)?.close)
+      const boardPct = Number.isFinite(boardStart) && boardStart > 0 && Number.isFinite(boardEnd) ? (boardEnd / boardStart - 1) * 100 : null
+      const impactLabel = impact?.market?.status === 'ok' && impact.market.label ? impact.market.label : boardPct == null ? '板块数据待确认' : boardPct > 0 ? '板块偏强' : boardPct < 0 ? '板块偏弱' : '板块震荡'
+      const impactTone = boardPct == null ? 'text-muted' : boardPct > 0 ? 'text-bull' : boardPct < 0 ? 'text-bear' : 'text-warning'
+      const leader = impact?.leaders?.[0]
+      return <div key={x.symbol} className="mt-2 grid w-full grid-cols-[minmax(0,1fr)_112px_auto_auto] items-center gap-2 border-t border-border pt-2 text-left text-xs">
       <button type="button" onClick={() => setPreview({ symbol: x.symbol, name: x.name })} className="min-w-0 text-left hover:text-accent">
-      <span className="min-w-0"><b className="block truncate">{x.name} <span className="font-normal text-muted">{x.symbol}</span></b><span className="text-[10px] text-muted">{x.sector || '待绑定'} · {x.quantity} 股 · 成本 {Number(x.cost).toFixed(2)}</span></span>
+      <span className="min-w-0"><b className="block truncate">{x.name} <span className="font-normal text-muted">{x.symbol}</span></b><span className="text-[10px] text-muted">{x.sector || impact?.board?.name || '待绑定'} · {x.quantity} 股 · 成本 {Number(x.cost).toFixed(2)}</span><span className={`block truncate text-[9px] ${impactTone}`}>{impactLabel} {boardPct == null ? '' : `${signed(boardPct)}%`} · 龙头 {leader?.name || '不可用'}{leader?.pct == null ? '' : ` ${signed(Number(leader.pct))}%`} · 情绪 {impact?.market?.score == null ? '—' : `${impact.market.score} ${impact.market.label || ''}`}</span></span>
       </button>
       <span className="w-28 overflow-hidden"><MiniIntraday rows={minuteRows(minute.data, x.symbol)} prevClose={x.price != null && x.pct != null ? Number(x.price) / (1 + Number(x.pct) / 100) : null} changePct={x.pct != null ? Number(x.pct) / 100 : null} width={112} height={44} volume /><small className="block truncate text-[9px] text-muted">{minute.data?.source || (minute.isLoading ? '分时读取中…' : '暂无真实分时')}</small></span>
       <span className="text-right"><b className="block">{x.price ? Number(x.price).toFixed(2) : '—'}</b><span className={Number(x.pct) >= 0 ? 'text-danger' : 'text-success'}>{signed(x.pct)}%</span></span>
       <span className={`w-20 text-right ${Number(x.profit) >= 0 ? 'text-danger' : 'text-success'}`}>{x.price ? signed(x.profit) : '—'}<small className="block text-[10px]">{x.price ? `${signed(x.profit_pct)}%` : '暂无报价'}</small></span>
-    </div>)}
+    </div>})}
     <StockPreviewDialog symbol={preview?.symbol ?? null} name={preview?.name} onClose={() => setPreview(null)} onNavigate={(symbol, name) => setPreview({ symbol, name })} />
     <p className="mt-2 text-[10px] text-muted">{holdings.data?.notice || '行情来源未标注'} · 看板不显示暗黑模拟盘；持仓需手工录入，完整录入、截图识别和复盘请进入持仓终端。</p>
   </section>
