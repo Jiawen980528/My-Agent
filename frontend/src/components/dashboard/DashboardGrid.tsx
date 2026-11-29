@@ -167,7 +167,7 @@ export function DashboardGrid({ ctx, items, onItemsChange, editing, onAddWidget 
       {contextMenu && createPortal(<div className="fixed z-[10000] max-h-[70vh] w-56 overflow-y-auto rounded border border-border bg-surface p-2 text-xs shadow-2xl"
         style={{ left: contextMenu.x, top: contextMenu.y }} onMouseLeave={() => setContextMenu(null)}>
         <b className="block px-2 pb-1">添加看板窗口</b>
-        {WIDGET_DEFS.filter(def => !['page-panel', 'ext-link'].includes(def.id)).map(def =>
+        {WIDGET_DEFS.filter(def => !['page-panel', 'ext-link', 'paper-summary', 'portfolio-monitor'].includes(def.id)).map(def =>
           <button key={def.id} type="button" disabled={items.some(item => item.t === def.id)}
             onClick={() => { onAddWidget?.(def.id); setContextMenu(null) }}
             className="block w-full rounded px-2 py-1 text-left hover:bg-elevated disabled:opacity-40">{def.label}</button>)}
