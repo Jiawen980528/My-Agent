@@ -16,6 +16,7 @@ Page({
       .catch(error => this.setData({ error: error.message || '持仓暂不可用' }))
   },
   onFieldInput(event) { this.setData({ [event.currentTarget.dataset.field]: event.detail.value, holdingSource: 'manual' }) },
+  openDecision() { wx.navigateTo({ url: '/pages/decision/index' }) },
   chooseCandidate(event) {
     const item = this.data.candidates[event.currentTarget.dataset.index]
     if (!item) return
