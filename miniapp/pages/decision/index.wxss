@@ -1,0 +1,6 @@
+@import '../../app.wxss';
+.block { display: block; margin-top: 8rpx; }
+.holding { border-left: 4rpx solid #60a5fa; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12rpx; margin-top: 18rpx; color: #d1d5db; }
+.grid text { padding: 12rpx; background: #10141d; border-radius: 8rpx; font-size: 24rpx; }
+button { margin-top: 14rpx; }
