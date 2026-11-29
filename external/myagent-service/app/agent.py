@@ -16,7 +16,9 @@ def _request_model(profile, require_vision=False):
     if require_vision and profile.name == "dashscope":
         lowered = profile.model.lower()
         if not any(marker in lowered for marker in ("vl", "omni", "qwen3.5", "qwen3.8")):
-            return "qwen3-vl-plus"
+            # Keep the normal text model for text calls, but make the vision
+            # model explicit/configurable for screenshot recognition.
+            return getattr(settings, "dashscope_vision_model", "qwen-vl-plus")
     return profile.model
 
 def get_client(provider_name=None):

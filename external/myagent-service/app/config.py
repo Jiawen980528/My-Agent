@@ -42,6 +42,7 @@ class Settings:
     deepseek_model: str = os.getenv("DEEPSEEK_MODEL", "deepseek-chat").strip()
     dashscope_api_key: str = os.getenv("DASHSCOPE_API_KEY", "").strip()
     dashscope_model: str = os.getenv("DASHSCOPE_MODEL", "qwen-plus").strip()
+    dashscope_vision_model: str = os.getenv("DASHSCOPE_VISION_MODEL", "qwen-vl-plus").strip()
     siliconflow_api_key: str = os.getenv("SILICONFLOW_API_KEY", "").strip()
     siliconflow_model: str = os.getenv("SILICONFLOW_MODEL", "Qwen/Qwen2.5-7B-Instruct").strip()
     openrouter_api_key: str = os.getenv("OPENROUTER_API_KEY", "").strip()
