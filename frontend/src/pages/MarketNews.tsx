@@ -5,8 +5,9 @@ import { Link } from 'react-router-dom'
 import { HoldingsWidget } from '@/components/dashboard/MyAgentWidgets'
 import { setUiPref } from '@/lib/uiPrefs'
 
+type NewsReview = { id: number; url: string; symbol?: string; result: 'positive' | 'negative' | 'neutral' | 'unknown'; observed_return_pct?: number | null; note?: string; observed_at: string }
 type NewsItem = { title: string; url: string; source: string; published_at: string; relevance: string; watch_reason: string;
-  bias: '可能利好' | '可能利空' | '待判断'; bias_reason: string; sector_names: string[] }
+  bias: '可能利好' | '可能利空' | '待判断'; bias_reason: string; sector_names: string[]; reviews?: NewsReview[] }
 type Sector = { name: string; theme: string; count: number; positive: number; negative: number }
 type Feed = { items: NewsItem[]; sectors: Sector[]; total_items: number; fetched_at: string; status: string; notice: string; source: string }
 const API = '/quant/api/myagent/quant/news'
@@ -40,6 +41,11 @@ export function MarketNews() {
   const [sort, setSort] = useState<'最新优先' | '相关优先'>('最新优先')
   const [analysis, setAnalysis] = useState('')
   const [analyzingUrl, setAnalyzingUrl] = useState('')
+  const [reviewingUrl, setReviewingUrl] = useState('')
+  const [reviewResult, setReviewResult] = useState<NewsReview['result']>('unknown')
+  const [reviewReturn, setReviewReturn] = useState('')
+  const [reviewNote, setReviewNote] = useState('')
+  const [reviewMessage, setReviewMessage] = useState('')
   const [visibleCount, setVisibleCount] = useState(80)
   const news = useQuery({ queryKey: ['myagent-quant-news', interval], queryFn: async () => {
     const response = await fetch(`${API}?interval=${interval}`, { credentials: 'include' })
@@ -73,6 +79,17 @@ export function MarketNews() {
       if (!response.ok) throw new Error(body.detail ?? `请求失败 ${response.status}`)
       setAnalysis(body.reply ?? '未返回分析')
     } catch (error) { setAnalysis(`AI研判暂不可用：${(error as Error).message}`) } finally { setAnalyzingUrl('') }
+  }
+  const saveReview = async (item: NewsItem) => {
+    setReviewMessage('保存中…')
+    try {
+      const response = await fetch(`${API}/reviews`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: item.url, result: reviewResult, observed_return_pct: reviewReturn.trim() ? Number(reviewReturn) : null, note: reviewNote.trim(), observed_at: new Date().toISOString() }) })
+      const body = await response.json() as { detail?: string }
+      if (!response.ok) throw new Error(body.detail || `保存失败 ${response.status}`)
+      setReviewMessage('已记录，作为后续新闻影响经验')
+      setReviewingUrl(''); setReviewReturn(''); setReviewNote('')
+      await queryClient.invalidateQueries({ queryKey: ['myagent-quant-news'] })
+    } catch (error) { setReviewMessage(error instanceof Error ? error.message : '新闻复盘保存失败') }
   }
   return <div className="h-full overflow-auto bg-base p-4 text-foreground lg:p-5">
     <div className="mx-auto max-w-[1900px] space-y-4">
@@ -116,7 +133,8 @@ export function MarketNews() {
           <div className="mt-2 max-h-[760px] overflow-auto">{filtered.slice(0, visibleCount).map(item => <article key={item.url} className="border-b border-border py-3">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted"><span className={item.bias === '可能利好' ? 'text-bull' : item.bias === '可能利空' ? 'text-bear' : ''}>{item.bias}</span><span>{item.relevance}</span><span>{item.source}</span><time className="ml-auto">{dateLabel(item.published_at)}</time></div>
             <a href={item.url} target="_blank" rel="noopener noreferrer" className="mt-1 block text-sm font-medium hover:text-accent">{item.title} <ExternalLink size={12} className="inline" /></a>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted"><span>{item.sector_names.join('、') || '未识别板块'}</span><span>· {item.watch_reason}</span><button type="button" disabled={Boolean(analyzingUrl)} onClick={() => void analyze(item)} className="ml-auto text-accent disabled:opacity-50">{analyzingUrl === item.url ? '研判中…' : 'AI研判'}</button></div>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted"><span>{item.sector_names.join('、') || '未识别板块'}</span><span>· {item.watch_reason}</span><button type="button" disabled={Boolean(analyzingUrl)} onClick={() => void analyze(item)} className="ml-auto text-accent disabled:opacity-50">{analyzingUrl === item.url ? '研判中…' : 'AI研判'}</button><button type="button" onClick={() => { setReviewingUrl(reviewingUrl === item.url ? '' : item.url); setReviewMessage('') }} className="text-accent">影响复盘{item.reviews?.length ? ` · ${item.reviews.length}` : ''}</button></div>
+            {reviewingUrl === item.url && <div className="mt-2 rounded border border-accent/30 bg-accent/5 p-2 text-xs"><div className="flex flex-wrap gap-2"><select aria-label="新闻实际影响" value={reviewResult} onChange={event => setReviewResult(event.target.value as NewsReview['result'])} className="rounded border border-border bg-base px-2 py-1"><option value="positive">实际偏正面</option><option value="negative">实际偏负面</option><option value="neutral">实际中性</option><option value="unknown">仍无法判断</option></select><input aria-label="新闻影响涨跌幅" value={reviewReturn} onChange={event => setReviewReturn(event.target.value)} placeholder="影响涨跌 %（可选）" inputMode="decimal" className="w-32 rounded border border-border bg-base px-2 py-1" /><input aria-label="新闻复盘备注" value={reviewNote} onChange={event => setReviewNote(event.target.value)} placeholder="验证条件/原因" className="min-w-48 flex-1 rounded border border-border bg-base px-2 py-1" /><button type="button" onClick={() => void saveReview(item)} className="rounded border border-accent/60 px-2 py-1 text-accent">保存</button></div>{item.reviews?.[0] && <div className="mt-1 text-muted">最近记录：{item.reviews[0].result} · {item.reviews[0].observed_return_pct == null ? '未填涨跌' : `${item.reviews[0].observed_return_pct}%`} · {item.reviews[0].note || '无备注'}</div>}{reviewMessage && <div className="mt-1 text-secondary">{reviewMessage}</div>}</div>}
           </article>)}{filtered.length > visibleCount && <button type="button" onClick={() => setVisibleCount(value => value + 80)} className="mt-3 w-full rounded border border-border p-2 text-sm text-accent hover:bg-elevated">加载更多（还有 {filtered.length - visibleCount} 条）</button>}</div><p className="mt-2 text-xs text-muted">{feed?.notice}</p></section>
         <aside className="space-y-3"><div className="min-h-[400px]"><HoldingsWidget /></div><div className="rounded-card border border-border bg-surface p-4"><h2 className="font-semibold">资讯来源</h2><p className="mt-1 text-xs text-muted">东方财富和同花顺公开滚动页已采集标题与链接；金十需授权接口，暂提供原站入口。</p>
           <div className="mt-3 flex flex-wrap gap-2 text-sm"><a target="_blank" rel="noopener noreferrer" href="https://news.10jqka.com.cn/thsgd_list/index.shtml" className="rounded border border-border px-3 py-2 hover:bg-elevated">同花顺滚动新闻 ↗</a><a target="_blank" rel="noopener noreferrer" href="https://www.jin10.com/" className="rounded border border-border px-3 py-2 hover:bg-elevated">金十数据 ↗</a><a target="_blank" rel="noopener noreferrer" href="https://roll.eastmoney.com/" className="rounded border border-border px-3 py-2 hover:bg-elevated">东方财富 ↗</a></div>
@@ -125,3 +143,4 @@ export function MarketNews() {
     </div>
   </div>
 }
+
