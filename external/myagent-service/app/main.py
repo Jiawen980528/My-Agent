@@ -793,7 +793,15 @@ _INITIAL_MONITOR = (
 def _qualified_symbol(value: str) -> str:
     value = value.strip().upper().replace(".SS", ".SH")
     if re.fullmatch(r"\d{6}", value):
-        value += ".SH" if value.startswith(("5", "6")) else ".SZ"
+        # 159xxx ETFs and the common 0xxxxxx Shanghai indices are the two
+        # important exceptions to the old first-digit heuristic.
+        sh_indices = {"000001", "000016", "000300", "000688", "000905", "000852"}
+        if value.startswith("159"):
+            value += ".SZ"
+        elif value in sh_indices or value.startswith(("5", "6")):
+            value += ".SH"
+        else:
+            value += ".SZ"
     if not re.fullmatch(r"\d{6}\.(SH|SZ|BJ)", value):
         raise HTTPException(status_code=400, detail="证券代码格式错误")
     return value

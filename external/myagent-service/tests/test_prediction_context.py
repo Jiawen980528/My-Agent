@@ -62,6 +62,24 @@ def test_prediction_context_does_not_substitute_current_data_for_board_name(monk
     assert any("未用当前数据替代" in warning for warning in result["warnings"])
 
 
+def test_shadow_preview_uses_confirmed_holdings_without_writing_records(monkeypatch, tmp_path):
+    _use_temp_db(monkeypatch, tmp_path)
+    db.upsert_quant_holding("159558", "半导体设备ETF", 1000, 1.2, "半导体", source="manual")
+    monkeypatch.setattr(
+        main.market,
+        "get_tickflow_portfolio",
+        lambda path, params: {"source": "TickFlow", "items": [{"symbol": "159558.SZ", "price": 1.25}]},
+    )
+
+    result = main.quant_shadow_preview()
+
+    assert result["source"] == "TickFlow"
+    assert result["items"][0]["symbol"] == "159558.SZ"
+    assert result["items"][0]["unrealized_pnl"] == 50.0
+    assert result["items"][0]["action"] == "观察（未生成交易信号）"
+    assert db.list_quant_executions() == []
+
+
 def test_execution_review_summary_is_separated_by_data_line(monkeypatch, tmp_path):
     _use_temp_db(monkeypatch, tmp_path)
     shadow_id = db.save_quant_execution(
