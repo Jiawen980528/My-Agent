@@ -1404,6 +1404,25 @@ export interface PaperOverview {
   fees?: { commission_pct: number; stamp_tax_pct: number; slippage_bps: number }
 }
 
+/** 模拟盘真实闭合回合统计 (GET /api/paper/stats)。 */
+export interface PaperStats {
+  rounds: number
+  win_rate: number
+  profit_loss_ratio: number | null
+  avg_holding_days: number
+  realized_pnl: number
+  max_drawdown: number | null
+  attribution?: Array<{
+    symbol: string
+    rounds: number
+    wins: number
+    losses: number
+    win_rate: number
+    realized_pnl: number
+    profit_loss_ratio: number | null
+  }>
+}
+
 export interface PaperOrder {
   id: string
   symbol: string
@@ -5066,7 +5085,7 @@ export const api = {
     request<{ nav: Array<{ date: string; cash: number; mv: number; nav: number }> }>(accUrl('/api/paper/nav', account)),
 
   paperStats: (account?: string) =>
-    request<{ rounds: number; win_rate: number; profit_loss_ratio: number | null; avg_holding_days: number; realized_pnl: number; max_drawdown: number | null }>(accUrl('/api/paper/stats', account)),
+    request<PaperStats>(accUrl('/api/paper/stats', account)),
 
   paperRounds: (account?: string) =>
     request<{ rounds: PaperRound[] }>(accUrl('/api/paper/rounds', account)),
@@ -5642,3 +5661,4 @@ export interface AnalysisMenu {
   updated_at?: string | null
   builtin?: boolean
 }
+

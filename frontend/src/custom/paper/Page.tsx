@@ -2276,6 +2276,29 @@ function AccountPanel({ acc, name, onDeleted }: { acc: string; name?: string; on
               {nav.length > 0 ? <NavChart nav={nav} /> : <div className="py-10 text-center text-xs text-muted">暂无定版净值 — 交易日盘后管道自动结算</div>}
             </div>
 
+            {stats?.attribution && stats.attribution.length > 0 && (
+              <div className="rounded-card border border-border bg-surface p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div><div className="text-sm font-medium">模拟盘标的归因</div><div className="mt-0.5 text-[10px] text-muted">只统计已闭合成交回合，按 FIFO 配对并已计入费用；未实现盈亏不计入</div></div>
+                  <span className="text-[10px] text-muted">{stats.attribution.length} 个标的</span>
+                </div>
+                <div className="mt-2 overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-xs">
+                    <thead><tr className="border-b border-border text-left text-[10px] text-muted"><th className="py-1.5 font-normal">标的</th><th className="py-1.5 text-right font-normal">回合</th><th className="py-1.5 text-right font-normal">胜率</th><th className="py-1.5 text-right font-normal">盈亏比</th><th className="py-1.5 text-right font-normal">已实现盈亏</th></tr></thead>
+                    <tbody className="font-mono">{stats.attribution.slice(0, 12).map(item => (
+                      <tr key={item.symbol} className="border-b border-border/50 last:border-0">
+                        <td className="py-1.5 font-sans"><button type="button" onClick={() => setPreviewStock({ symbol: item.symbol, name: symbolNames[item.symbol] })} className="text-left hover:text-accent">{item.symbol}{symbolNames[item.symbol] && <span className="ml-1.5 text-[10px] text-muted">{symbolNames[item.symbol]}</span>}</button></td>
+                        <td className="py-1.5 text-right">{item.rounds}</td>
+                        <td className="py-1.5 text-right">{item.win_rate.toFixed(1)}%</td>
+                        <td className="py-1.5 text-right">{item.profit_loss_ratio ?? '--'}</td>
+                        <td className={cn('py-1.5 text-right', priceColorClass(item.realized_pnl))}>{item.realized_pnl >= 0 ? '+' : ''}{fmtMoney(item.realized_pnl, 2)}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
             <div className="rounded-card border border-border bg-surface p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div><div className="text-sm font-medium">当前持仓</div><div className="mt-0.5 text-[10px] text-muted">点击代码或名称查看实时分时、K线和历史走势</div></div>
@@ -2562,3 +2585,4 @@ function AccountPanel({ acc, name, onDeleted }: { acc: string; name?: string; on
     </div>
   )
 }
+

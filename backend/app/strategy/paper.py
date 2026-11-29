@@ -1195,6 +1195,27 @@ def stats(data_dir: Path, account_id: str = DEFAULT_ACCOUNT_ID) -> dict:
     avg_win = sum(r["pnl"] for r in wins) / len(wins) if wins else 0.0
     avg_loss = abs(sum(r["pnl"] for r in losses) / len(losses)) if losses else 0.0
     mdd = max_drawdown([n["nav"] for n in load_nav(data_dir, account_id)])
+    # 真实成交回合按标的归因；只使用 FIFO 已闭合回合，不把未实现盈亏或
+    # 普通涨跌幅混入模拟盘统计。列表按已实现盈亏从高到低，便于前端直接展示。
+    by_symbol: dict[str, list[dict]] = {}
+    for item in rounds:
+        by_symbol.setdefault(str(item["symbol"]), []).append(item)
+    attribution = []
+    for symbol, items in by_symbol.items():
+        item_wins = [item for item in items if item["pnl"] > 0]
+        item_losses = [item for item in items if item["pnl"] <= 0]
+        item_avg_win = sum(item["pnl"] for item in item_wins) / len(item_wins) if item_wins else 0.0
+        item_avg_loss = abs(sum(item["pnl"] for item in item_losses) / len(item_losses)) if item_losses else 0.0
+        attribution.append({
+            "symbol": symbol,
+            "rounds": len(items),
+            "wins": len(item_wins),
+            "losses": len(item_losses),
+            "win_rate": round(len(item_wins) / len(items) * 100, 2) if items else 0.0,
+            "realized_pnl": round(sum(item["pnl"] for item in items), 2),
+            "profit_loss_ratio": round(item_avg_win / item_avg_loss, 2) if item_avg_loss else None,
+        })
+    attribution.sort(key=lambda item: (-float(item["realized_pnl"]), str(item["symbol"])))
     return {
         "rounds": len(rounds),
         "win_rate": round(len(wins) / len(rounds) * 100, 2) if rounds else 0.0,
@@ -1202,6 +1223,7 @@ def stats(data_dir: Path, account_id: str = DEFAULT_ACCOUNT_ID) -> dict:
         "avg_holding_days": round(sum(r["holding_days"] for r in rounds) / len(rounds), 1) if rounds else 0.0,
         "realized_pnl": round(sum(r["pnl"] for r in rounds), 2),
         "max_drawdown": round(mdd * 100, 2) if mdd is not None else None,
+        "attribution": attribution,
     }
 
 
@@ -1210,3 +1232,4 @@ def _days_between(d1: str, d2: str) -> int:
         return (_date.fromisoformat(d2) - _date.fromisoformat(d1)).days
     except Exception:
         return 0
+
