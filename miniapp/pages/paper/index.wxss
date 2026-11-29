@@ -1,0 +1,16 @@
+@import '../../app.wxss';
+.block { display: block; margin-top: 8rpx; }
+.hero button { margin-top: 16rpx; }
+.metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12rpx; margin-top: 18rpx; }
+.metrics view { min-width: 0; }
+.metric { display: block; font-size: 30rpx; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item-row, .compact-row { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; padding: 16rpx 0; border-top: 1rpx solid #2b3140; }
+.item-row:first-of-type, .compact-row:first-of-type { border-top: 0; }
+.item-row > view:first-child { min-width: 0; }
+.right { text-align: right; }
+.compact-row text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compact-row text:nth-child(2) { text-align: center; }
+.compact-row text:last-child { text-align: right; }
+.up { color: #34d399; }
+.down { color: #f87171; }
+

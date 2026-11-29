@@ -1,0 +1,61 @@
+<view class="page">
+  <view class="card hero">
+    <view class="row"><text>暗黑模拟盘</text><text class="accent">只读研究</text></view>
+    <text class="muted block">独立于市场看板；不连接券商、不执行真实交易。{{refreshedAt ? '更新于 ' + refreshedAt : ''}}</text>
+    <button size="mini" bindtap="load" loading="{{loading}}">刷新模拟盘</button>
+    <text wx:if="{{error}}" class="error block">{{error}}</text>
+  </view>
+
+  <view wx:if="{{!initialized && !error}}" class="card"><text class="muted">模拟账户尚未初始化，网页端完成模拟盘初始化后会在这里显示。</text></view>
+
+  <view wx:if="{{initialized}}" class="card">
+    <view class="row"><text>账户总览</text><text class="muted">{{overview.account_name || overview.account_id}}</text></view>
+    <view class="metrics">
+      <view><text class="metric">{{overview.total}}</text><text class="muted">总资产</text></view>
+      <view><text class="metric">{{overview.cash}}</text><text class="muted">可用现金</text></view>
+      <view><text class="metric">{{overview.market_value}}</text><text class="muted">持仓市值</text></view>
+      <view><text class="metric {{overview.total_pnl >= 0 ? 'up' : 'down'}}">{{overview.total_pnl}}</text><text class="muted">累计盈亏</text></view>
+    </view>
+    <text class="muted block">{{overview.estimating ? '当前为实时估算' : '当前为最近定版价格'}} · 状态 {{overview.status || '--'}}</text>
+  </view>
+
+  <view wx:if="{{initialized}}" class="card">
+    <view class="row"><text>模拟盘表现</text><text class="muted">已闭合FIFO回合</text></view>
+    <view class="metrics">
+      <view><text class="metric">{{stats.rounds || 0}}</text><text class="muted">回合</text></view>
+      <view><text class="metric">{{stats.win_rate || 0}}%</text><text class="muted">胜率</text></view>
+      <view><text class="metric">{{stats.profit_loss_ratio == null ? '--' : stats.profit_loss_ratio}}</text><text class="muted">盈亏比</text></view>
+      <view><text class="metric">{{stats.max_drawdown == null ? '--' : stats.max_drawdown + '%'}}</text><text class="muted">最大回撤</text></view>
+    </view>
+    <text class="muted block">已实现盈亏 {{stats.realized_pnl || 0}} · 平均持有 {{stats.avg_holding_days || 0}} 天；未实现盈亏不计入胜率。</text>
+  </view>
+
+  <view wx:if="{{initialized}}" class="card">
+    <view class="row"><text>模拟持仓</text><text class="muted">{{overview.holdings.length || 0}} 个标的</text></view>
+    <view wx:for="{{overview.holdings}}" wx:key="symbol" class="item-row">
+      <view><text>{{item.symbol}}</text><text class="muted block">{{item.qty}} 股 · 成本 {{item.avg_cost}}</text></view>
+      <view class="right"><text>{{item.last_price}}</text><text class="{{item.pnl >= 0 ? 'up' : 'down'}} block">{{item.pnl >= 0 ? '+' : ''}}{{item.pnl}} ({{item.pnl_pct}}%)</text></view>
+    </view>
+    <text wx:if="{{!overview.holdings.length}}" class="muted">暂无模拟持仓。</text>
+  </view>
+
+  <view wx:if="{{initialized && stats.attribution.length}}" class="card">
+    <text>标的归因</text><text class="muted block">仅统计已闭合回合，包含成交费用。</text>
+    <view wx:for="{{stats.attribution}}" wx:key="symbol" class="item-row">
+      <view><text>{{item.symbol}}</text><text class="muted block">{{item.rounds}} 回合 · {{item.win_rate}}% 胜率</text></view>
+      <text class="{{item.realized_pnl >= 0 ? 'up' : 'down'}}">{{item.realized_pnl}}</text>
+    </view>
+  </view>
+
+  <view wx:if="{{initialized && nav.length}}" class="card">
+    <text>最近净值</text>
+    <view wx:for="{{nav}}" wx:key="date" class="compact-row"><text>{{item.date}}</text><text>{{item.nav}}</text><text class="muted">{{item.total || '--'}}</text></view>
+  </view>
+
+  <view wx:if="{{initialized}}" class="card">
+    <view class="row"><text>最近记录</text><text class="muted">只读</text></view>
+    <view wx:for="{{fills}}" wx:key="id" class="compact-row"><text>{{item.date || item.created_at || '--'}}</text><text>{{item.side === 'buy' ? '买入' : '卖出'}} {{item.symbol}}</text><text>{{item.qty}} × {{item.price}}</text></view>
+    <text wx:if="{{!fills.length}}" class="muted">暂无成交记录。</text>
+  </view>
+</view>
+

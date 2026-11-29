@@ -1,10 +1,12 @@
 {
-  "pages": ["pages/dashboard/index", "pages/holdings/index", "pages/prediction/index", "pages/recommendations/index"],
+  "pages": ["pages/dashboard/index", "pages/holdings/index", "pages/paper/index", "pages/prediction/index", "pages/recommendations/index"],
   "window": { "navigationBarTitleText": "MyAgent量化", "navigationBarBackgroundColor": "#0f1117", "navigationBarTextStyle": "white", "backgroundColor": "#0f1117" },
   "tabBar": { "color": "#9ca3af", "selectedColor": "#60a5fa", "backgroundColor": "#151821", "list": [
     { "pagePath": "pages/dashboard/index", "text": "看板" },
     { "pagePath": "pages/holdings/index", "text": "持仓" },
+    { "pagePath": "pages/paper/index", "text": "模拟盘" },
     { "pagePath": "pages/prediction/index", "text": "预测" },
     { "pagePath": "pages/recommendations/index", "text": "推荐" }
   ] }
 }
+
