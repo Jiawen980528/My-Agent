@@ -8,6 +8,17 @@ import { api, type WatchlistImportCandidate } from '@/lib/api'
 type Holding = { symbol: string; name: string; sector?: string; quantity: number; cost: number; price?: number; pct?: number; profit?: number; profit_pct?: number; holding_source?: string | null; is_recorded_holding?: boolean }
 type ExternalRow = { symbol: string; name: string; last?: number | null; change_pct?: number | null; status?: string; as_of?: string | null }
 type ExternalContext = { status?: string; rows?: ExternalRow[]; source?: string; generated_at?: string; notice?: string }
+type HoldingBoardImpact = {
+  board?: { name?: string | null; code?: string | null; source?: string | null } | null
+  rows?: Array<{ datetime?: string; close?: number | null; amount?: number | null }>
+  flow?: Array<{ datetime?: string; main_yi?: number | null; big_yi?: number | null; super_yi?: number | null }>
+  flow_status?: string
+  source?: string | null
+  provider?: string | null
+  last_market_time?: string | null
+  market_date?: string | null
+  status?: string
+}
 
 /** 持仓库允许保存六位纯代码，但详情/K线查询必须使用完整交易所代码。 */
 function qualifiedSymbol(value: string) {
@@ -167,6 +178,14 @@ function CompactHoldingsView() {
     staleTime: 15_000,
   })
   const [preview, setPreview] = useState<{ symbol: string; name?: string } | null>(null)
+  const [impactTarget, setImpactTarget] = useState<{ symbol: string; name: string } | null>(null)
+  const boardImpact = useQuery({
+    queryKey: ['myagent-portfolio-board-impact', impactTarget?.symbol || 'none'],
+    queryFn: () => readJson<HoldingBoardImpact>(`/quant/api/myagent/portfolio/board/${encodeURIComponent(impactTarget!.symbol)}`),
+    enabled: Boolean(impactTarget?.symbol),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  })
   const rows = useMemo(() => {
     const byCode = new Map<string, Holding>()
     for (const item of holdings.data?.items || []) byCode.set(symbolCode(item.symbol), { ...item, symbol: qualifiedSymbol(item.symbol) })
@@ -201,7 +220,24 @@ function CompactHoldingsView() {
     {(holdings.isLoading || snapshot.isLoading) && <p className="py-8 text-center text-xs text-muted">读取持仓与行情…</p>}
     {holdings.error && <p className="py-8 text-center text-xs text-danger">持仓读取失败：{(holdings.error as Error).message}</p>}
     {!holdings.isLoading && !snapshot.isLoading && !holdings.error && !rows.length && <p className="py-8 text-center text-xs text-muted">暂无持仓，请在下方“录入与计算工具”中添加。</p>}
-    {rows.length > 0 && <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[860px] text-xs"><thead className="border-y border-border text-[10px] text-muted"><tr><th className="px-2 py-2 text-left font-normal">个股</th><th className="px-2 py-2 text-left font-normal">关联板块</th><th className="px-2 py-2 text-right font-normal">数量</th><th className="px-2 py-2 text-right font-normal">成本</th><th className="px-2 py-2 text-right font-normal">现价 / 回本</th><th className="px-2 py-2 text-right font-normal">涨跌</th><th className="px-2 py-2 text-right font-normal">浮盈亏</th><th className="px-2 py-2 text-left font-normal">提醒</th></tr></thead><tbody>{rows.map(row => { const pct = num(row.pct); const profit = num(row.profit); const price = num(row.price); const recoveryPct = price != null && price > 0 && row.cost > 0 ? Math.max(0, (row.cost / price - 1) * 100) : null; const source = row.holding_source === 'screenshot' ? '截图确认' : row.holding_source === 'manual' ? '手工录入' : '来源待确认'; const alert = pct == null ? '等待行情' : pct <= -3 ? '弱势·等待确认' : pct >= 3 ? '冲高·不追' : '观察'; return <tr key={row.symbol} className="border-b border-border/60 hover:bg-elevated/40"><td className="px-2 py-2"><button type="button" onClick={() => setPreview({ symbol: row.symbol, name: row.name })} className="text-left hover:text-accent"><b>{row.name}</b><span className="ml-2 font-mono text-[10px] text-muted">{row.symbol}</span><span className="ml-2 text-[10px] text-accent">查看行情</span><span className="ml-2 text-[10px] text-muted">· {source}</span></button></td><td className="px-2 py-2 text-left text-secondary">{row.sector || '待绑定'}</td><td className="px-2 py-2 text-right font-mono">{row.quantity.toLocaleString()}</td><td className="px-2 py-2 text-right font-mono">{row.cost.toFixed(3)}</td><td className="px-2 py-2 text-right font-mono"><span className="block">{price == null ? '—' : price.toFixed(3)}</span><small className="block text-[10px] text-muted">{recoveryPct == null ? '回本 —' : `回本还需 +${recoveryPct.toFixed(2)}%`}</small></td><td className={`px-2 py-2 text-right font-mono ${pct != null && pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct == null ? '—' : `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`}</td><td className={`px-2 py-2 text-right font-mono ${profit != null && profit >= 0 ? 'text-bull' : 'text-bear'}`}>{profit == null ? '—' : `${profit >= 0 ? '+' : ''}${profit.toFixed(2)}`}</td><td className="px-2 py-2 text-[11px] text-secondary">{alert}</td></tr> })}</tbody></table></div>}
+    {impactTarget && <section className="mt-2 rounded border border-accent/30 bg-accent/5 p-2 text-[11px]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><b>{impactTarget.name}</b><span className="ml-2 font-mono text-muted">{impactTarget.symbol}</span><span className="ml-2 text-accent">关联板块影响</span></div>
+        <button type="button" onClick={() => setImpactTarget(null)} className="text-muted hover:text-foreground">关闭</button>
+      </div>
+      {boardImpact.isLoading && <p className="mt-2 text-muted">读取真实板块行情与资金流…</p>}
+      {boardImpact.error && <p className="mt-2 text-danger">板块数据读取失败：{(boardImpact.error as Error).message}</p>}
+      {!boardImpact.isLoading && !boardImpact.error && boardImpact.data && <>
+        <div className="mt-2 grid gap-1.5 sm:grid-cols-4">
+          <span className="rounded bg-base/60 px-2 py-1.5">板块 <b>{boardImpact.data.board?.name || '未绑定'}</b><small className="ml-1 text-muted">{boardImpact.data.board?.code || ''}</small></span>
+          <span className="rounded bg-base/60 px-2 py-1.5">最新板块价 <b>{boardImpact.data.rows?.at(-1)?.close == null ? '—' : Number(boardImpact.data.rows.at(-1)?.close).toFixed(3)}</b></span>
+          <span className="rounded bg-base/60 px-2 py-1.5">资金状态 <b>{boardImpact.data.flow_status === 'ok' ? '可用' : '不可用'}</b></span>
+          <span className="rounded bg-base/60 px-2 py-1.5">数据时间 <b>{boardImpact.data.last_market_time || boardImpact.data.market_date || '—'}</b></span>
+        </div>
+        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted"><span>来源：{boardImpact.data.source || '未标注'}</span><span>提供方：{boardImpact.data.provider || '未标注'}</span><span>{boardImpact.data.flow_status === 'ok' && boardImpact.data.flow?.length ? `主力最新 ${Number(boardImpact.data.flow.at(-1)?.main_yi || 0).toFixed(3)}亿 · 特大单 ${Number(boardImpact.data.flow.at(-1)?.super_yi || 0).toFixed(3)}亿` : '资金流无可用真实数据，未用涨跌替代'}</span></div>
+      </>}
+    </section>}
+    {rows.length > 0 && <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[860px] text-xs"><thead className="border-y border-border text-[10px] text-muted"><tr><th className="px-2 py-2 text-left font-normal">个股</th><th className="px-2 py-2 text-left font-normal">关联板块</th><th className="px-2 py-2 text-right font-normal">数量</th><th className="px-2 py-2 text-right font-normal">成本</th><th className="px-2 py-2 text-right font-normal">现价 / 回本</th><th className="px-2 py-2 text-right font-normal">涨跌</th><th className="px-2 py-2 text-right font-normal">浮盈亏</th><th className="px-2 py-2 text-left font-normal">提醒</th></tr></thead><tbody>{rows.map(row => { const pct = num(row.pct); const profit = num(row.profit); const price = num(row.price); const recoveryPct = price != null && price > 0 && row.cost > 0 ? Math.max(0, (row.cost / price - 1) * 100) : null; const source = row.holding_source === 'screenshot' ? '截图确认' : row.holding_source === 'manual' ? '手工录入' : '来源待确认'; const alert = pct == null ? '等待行情' : pct <= -3 ? '弱势·等待确认' : pct >= 3 ? '冲高·不追' : '观察'; return <tr key={row.symbol} className="border-b border-border/60 hover:bg-elevated/40"><td className="px-2 py-2"><button type="button" onClick={() => { setPreview({ symbol: row.symbol, name: row.name }); setImpactTarget({ symbol: row.symbol, name: row.name }) }} className="text-left hover:text-accent"><b>{row.name}</b><span className="ml-2 font-mono text-[10px] text-muted">{row.symbol}</span><span className="ml-2 text-[10px] text-accent">查看行情</span><span className="ml-2 text-[10px] text-muted">· {source}</span></button></td><td className="px-2 py-2 text-left text-secondary">{row.sector || '待绑定'}</td><td className="px-2 py-2 text-right font-mono">{row.quantity.toLocaleString()}</td><td className="px-2 py-2 text-right font-mono">{row.cost.toFixed(3)}</td><td className="px-2 py-2 text-right font-mono"><span className="block">{price == null ? '—' : price.toFixed(3)}</span><small className="block text-[10px] text-muted">{recoveryPct == null ? '回本 —' : `回本还需 +${recoveryPct.toFixed(2)}%`}</small></td><td className={`px-2 py-2 text-right font-mono ${pct != null && pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct == null ? '—' : `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`}</td><td className={`px-2 py-2 text-right font-mono ${profit != null && profit >= 0 ? 'text-bull' : 'text-bear'}`}>{profit == null ? '—' : `${profit >= 0 ? '+' : ''}${profit.toFixed(2)}`}</td><td className="px-2 py-2 text-[11px] text-secondary">{alert}</td></tr> })}</tbody></table></div>}
     <StockPreviewDialog symbol={preview?.symbol ?? null} name={preview?.name} onClose={() => setPreview(null)} onNavigate={(symbol, name) => setPreview({ symbol, name })} />
   </section>
 }
