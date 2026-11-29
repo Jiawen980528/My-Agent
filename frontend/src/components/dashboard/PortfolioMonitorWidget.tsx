@@ -797,8 +797,12 @@ export function PortfolioMonitorWidget() {
     // 做二次 substring 过滤，否则会把后端已经命中的结果全部删掉。
     return visibleBoardSearchMatches(boardInput, boardSearch.data?.items || [])
   }, [boardInput, boardSearch.data?.items])
-  const allItems = useMemo<Holding[]>(() => [...items, ...extraSymbols.filter(symbol => !items.some(item => item.symbol === symbol))
-    .map(symbol => ({ symbol, name: extraSymbolNames[symbol] || symbol + ' · 名称待核对' }))], [items, extraSymbols, extraSymbolNames])
+  const allItems = useMemo<Holding[]>(() => [
+    ...items,
+    ...extraSymbols
+      .filter(symbol => !items.some(item => item.symbol === symbol))
+      .map(symbol => ({ symbol, name: extraSymbolNames[symbol] || symbol + ' · 名称待核对' })),
+  ], [items, extraSymbols, extraSymbolNames])
   const previouslySelected = allItems.find(item => item.symbol === selected)
   const reportedDay = items.map(quoteDate).filter(day => /^\d{4}-\d{2}-\d{2}$/.test(day)).sort().at(-1) || ''
   // Public close snapshots are fetched on weekends too; their fetch timestamp
@@ -842,9 +846,13 @@ export function PortfolioMonitorWidget() {
     setUiPref('portfolio-terminal-visible', JSON.stringify(next))
     setMenu(null)
   }
-  // 快照中的标的即使数量/成本尚未核实，也属于用户的已录入监控清单；
-  // 只有本地临时添加、没有 holding_source 字段的额外标的才归入“全部监控”。
-  const recordedItems = allItems.filter(item => item.is_recorded_holding === true || item.holding_source != null)
+  // 新接口提供明确的 is_recorded_holding 时严格使用它；旧服务/旧缓存没有
+  // 该字段，继续按 holding_source 是否存在兼容读取，避免升级后持仓工作区空白。
+  // 这只影响独立持仓工作区；看板小窗和推荐页仍要求新快照的确认状态。
+  const hasExplicitHoldingStatus = allItems.some(item => item.is_recorded_holding !== undefined)
+  const recordedItems = allItems.filter(item => hasExplicitHoldingStatus
+    ? item.is_recorded_holding === true || item.holding_source != null
+    : item.holding_source !== undefined)
   const shown = listMode === 'recorded' ? recordedItems : allItems
   const active = shown.find(item => item.symbol === selected) || shown[0] || (listMode === 'all' ? previouslySelected : undefined)
   const chooseListMode = (mode: 'all' | 'recorded') => {
