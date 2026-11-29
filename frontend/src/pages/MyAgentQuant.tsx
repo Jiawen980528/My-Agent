@@ -30,7 +30,7 @@ export function MyAgentQuant() {
   useEffect(() => {
     setError(''); setBusy(true)
     const work = tab === 'history' ? get<{items: Scan[]}>('/history').then(d => setHistory(d.items))
-      : tab === 'holdings' ? get<{items: Holding[]}>('/portfolio/snapshot').then(d => setHoldings(d.items.filter(item => item.is_recorded_holding === true || item.holding_source != null).map(item => ({ ...item, sector: item.sector || item.board?.name || '待绑定' }))))
+      : tab === 'holdings' ? get<{items: Holding[]}>('/portfolio/snapshot').then(d => setHoldings(d.items.filter(item => item.is_recorded_holding === true).map(item => ({ ...item, sector: item.sector || item.board?.name || '待绑定' }))))
       : tab === 'sectors' ? get<{items: Sector[]}>('/sectors').then(d => setSectors(d.items))
       : Promise.resolve()
     work.catch(e => setError(e.message)).finally(() => setBusy(false))

@@ -82,7 +82,7 @@ export function Recommendations() {
     let disposed = false
     const loadLinks = async () => {
       const [holdingResult, watchResult, poolResult, lotResult] = await Promise.allSettled([
-        fetch(`${API}/portfolio/snapshot`, { credentials: 'include' }).then(async response => { const body = await response.json() as { items?: HoldingLink[]; detail?: string }; if (!response.ok) throw new Error(body.detail || '持仓读取失败'); return (body.items || []).filter(item => item.is_recorded_holding === true || item.holding_source != null).map(item => ({ ...item, sector: item.sector || item.board?.name || '' })) }),
+        fetch(`${API}/portfolio/snapshot`, { credentials: 'include' }).then(async response => { const body = await response.json() as { items?: HoldingLink[]; detail?: string }; if (!response.ok) throw new Error(body.detail || '持仓读取失败'); return (body.items || []).filter(item => item.is_recorded_holding === true).map(item => ({ ...item, sector: item.sector || item.board?.name || '' })) }),
         fetch('/api/watchlist', { credentials: 'include' }).then(async response => { const body = await response.json() as { symbols?: WatchLink[]; detail?: string }; if (!response.ok) throw new Error(body.detail || '自选读取失败'); return body.symbols || [] }),
         fetch(`${API}/research-pool`, { credentials: 'include' }).then(async response => { const body = await response.json() as { items?: PoolLink[]; detail?: string }; if (!response.ok) throw new Error(body.detail || '研究股票池读取失败'); return body.items || [] }),
         fetch('/api/lots', { credentials: 'include' }).then(async response => { const body = await response.json() as { lots?: LotLink[]; detail?: string }; if (!response.ok) throw new Error(body.detail || '持仓提醒读取失败'); return body.lots || [] }),

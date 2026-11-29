@@ -144,7 +144,7 @@ export function DecisionGuide() {
   const [positionRiskPct, setPositionRiskPct] = useState(() => Number(localStorage.getItem('myagent-position-risk-pct') || 15))
   const preferences = usePreferences()
   const snapshot = useQuery({ queryKey: ['decision-guide-snapshot'], queryFn: () => json<{ items: Holding[]; source?: string; account?: AccountContext; account_source?: string | null; account_verified?: boolean; available_cash?: number | null; day_risk_used?: number | null }>(`${API}/portfolio/snapshot`), refetchInterval: tradingNow() ? 30_000 : false })
-  const items = (snapshot.data?.items || []).filter(item => item.is_recorded_holding === true || item.holding_source != null)
+  const items = (snapshot.data?.items || []).filter(item => item.is_recorded_holding === true)
   const minute = useQuery({ queryKey: ['decision-guide-minute', day], queryFn: () => json<{ data: Record<string, Bar[]>; freshness?: Record<string, Freshness>; source?: string; complete?: boolean; missing_symbols?: string[] }>(`${API}/portfolio/minute-batch?trade_date=${day}`), enabled: items.length > 0, refetchInterval: tradingNow() ? 60_000 : false })
   const usableMinuteData = minute.data?.complete === false ? {} : (minute.data?.data || {})
   const rows = useMemo(() => items.map(item => {
