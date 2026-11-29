@@ -31,7 +31,7 @@ Page({
     request('/quant/portfolio/snapshot')
       .then(data => this.setData({
         holdings: (data.items || [])
-          .filter(item => item.is_recorded_holding === true || item.holding_source)
+          .filter(item => item.is_recorded_holding === true)
           .slice(0, 7),
         holdingsSource: data.source || '来源未标注',
         holdingsError: '',

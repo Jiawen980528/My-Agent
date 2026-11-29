@@ -12,7 +12,7 @@ Page({
   load() {
     this.setData({ error: '' })
     request('/quant/portfolio/snapshot')
-      .then(data => this.setData({ items: (data.items || []).filter(item => item.is_recorded_holding === true || item.holding_source), source: data.source || '来源未标注' }))
+      .then(data => this.setData({ items: (data.items || []).filter(item => item.is_recorded_holding === true), source: data.source || '来源未标注' }))
       .catch(error => this.setData({ error: error.message || '持仓暂不可用' }))
   },
   onFieldInput(event) { this.setData({ [event.currentTarget.dataset.field]: event.detail.value, holdingSource: 'manual' }) },
