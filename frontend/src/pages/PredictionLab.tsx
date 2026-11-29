@@ -56,13 +56,18 @@ export function PredictionLab() {
       setItems(p.items || []); setExecutions(e.items || []); setExecutionSummary(s); setPredictionSummary(ps)
     } catch (error) { setMessage(error instanceof Error ? error.message : '历史记录读取失败') }
   }
-  useEffect(() => { void load() }, [])
   const refreshShadow = async () => {
     setShadowBusy(true)
     try { setShadowPreview(await api.quantShadowPreview()); setMessage('已刷新持仓影子基线；当前只读，不生成交易记录') }
     catch (error) { setMessage(error instanceof Error ? error.message : '持仓影子基线读取失败') }
     finally { setShadowBusy(false) }
   }
+  useEffect(() => {
+    void load()
+    void refreshShadow()
+    const timer = window.setInterval(() => { void refreshShadow() }, 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   const savePrediction = async () => {
     if (!target.trim()) { setMessage('请输入代码、名称或板块标识'); return }
