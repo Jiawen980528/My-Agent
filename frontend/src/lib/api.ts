@@ -612,6 +612,8 @@ export interface PortfolioHoldingSnapshot {
   symbol: string
   name: string
   holding_source?: string | null
+  /** true only for a manually/imported confirmed holding; monitor symbols are false */
+  is_recorded_holding?: boolean
   quantity?: number | null
   cost?: number | null
   pnl?: number | null
