@@ -215,6 +215,21 @@ function AuctionBenchmarkWidget({ ctx }: { ctx: WidgetCtx }) {
     }
     return [...groups.entries()].map(([name, row]) => ({ name, ...row, avg: row.sum / row.count })).sort((a, b) => b.avg - a.avg || b.count - a.count).slice(0, 3)
   }, [items])
+  const benchmarkVersions = useMemo(() => {
+    const build = (key: 'auction_pct' | 'day0_pct' | 'd1_pct', label: string, suffix: string) => {
+      const values = items.map(item => Number(item[key])).filter(Number.isFinite)
+      if (!values.length) return { label, value: '—', detail: `暂无${suffix}复盘样本`, cls: 'text-muted' }
+      const win = values.filter(value => value > 0).length / values.length * 100
+      const avg = values.reduce((sum, value) => sum + value, 0) / values.length
+      return { label, value: `${avg >= 0 ? '+' : ''}${avg.toFixed(2)}%`, detail: `${values.length}个样本 · 正收益 ${win.toFixed(0)}%`, cls: avg >= 0 ? 'text-bull' : 'text-bear' }
+    }
+    return [
+      build('auction_pct', '竞价强度', '竞价涨幅'),
+      build('day0_pct', '当日收盘验证', '当日收益'),
+      build('d1_pct', '次日收盘验证', '次日收益'),
+    ]
+  }, [items])
+  const strongestVersion = benchmarkVersions.find(item => item.value !== '—' && item.cls === 'text-bull')
   const volumeByDate = useMemo(() => {
     const out = new Map<string, number>()
     for (const series of Object.values(auctionVolume.data?.items ?? {})) for (const [ts, raw] of series) {
@@ -235,6 +250,13 @@ function AuctionBenchmarkWidget({ ctx }: { ctx: WidgetCtx }) {
         <div className="flex items-center justify-between"><span className="text-muted">竞价量能对比</span><span className={latestVolume == null ? 'text-warning' : 'text-accent'}>{latestVolume == null ? '不可用' : '真实扩展数据'}</span></div>
         <div className="mt-0.5 font-mono text-[10px] text-secondary">{volumeText}</div>
         {latestVolume == null && <div className="mt-0.5 text-[9px] text-muted">需在扩展数据配置中启用“集合竞价”时序表及匹配量/成交额字段；不会用涨跌幅替代成交量。</div>}
+      </div>
+      <div className="mb-1 rounded bg-elevated/30 px-2 py-1.5 text-[10px]">
+        <div className="mb-1 flex items-center justify-between"><b>竞价口径对照</b><span className="text-muted">真实历史样本</span></div>
+        <div className="grid grid-cols-3 gap-1">
+          {benchmarkVersions.map(item => <div key={item.label} className="rounded bg-base/60 p-1"><div className="text-[9px] text-muted">{item.label}</div><div className={`font-mono text-xs ${item.cls}`}>{item.value}</div><div className="text-[9px] text-muted">{item.detail}</div></div>)}
+        </div>
+        <div className="mt-1 text-[9px] text-secondary">当前可比较的最强口径：{strongestVersion?.label ?? '暂无足够样本'}；不把样本内结果当作未来保证。</div>
       </div>
       <div className="mb-1.5 rounded bg-accent/5 px-2 py-1.5 text-[10px]">
         <div className="mb-1 flex items-center justify-between"><b>最强竞价板块</b><span className="text-muted">按竞价涨幅聚合</span></div>
@@ -448,3 +470,4 @@ export const DEFAULT_LAYOUT: DashboardItem[] = [
   { i: 'recommendations', t: 'recommendations', x: 0, y: 40, w: 6, h: 12 },
   { i: 'kpi', t: 'kpi', x: 6, y: 40, w: 6, h: 2 },
 ]
+
