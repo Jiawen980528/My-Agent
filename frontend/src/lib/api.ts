@@ -677,6 +677,25 @@ export interface QuantExecutionRecord {
   created_at: string
 }
 
+export interface QuantShadowPreview {
+  items: Array<{
+    symbol: string
+    name: string
+    quantity: number
+    cost: number
+    price?: number | null
+    market_value?: number | null
+    unrealized_pnl?: number | null
+    unrealized_pnl_pct?: number | null
+    action: string
+    data_ok: boolean
+    reason: string
+  }>
+  source: string
+  generated_at: string
+  notice: string
+}
+
 // ===== 概念涨幅轮动矩阵 =====
 // dates: 日期字符串列表(最新在最前); columns: {日期: [[概念名, 涨幅小数], ...]} 每列各自降序
 export interface RpsRotationData {
@@ -3810,6 +3829,7 @@ export const api = {
   quantExecutionSummary: () => request<{ items: Array<{ line_type: ExecutionLineType; reviewed: number; wins: number; losses: number; hit_rate: number | null; pnl: number }>; reviewed: number; wins: number; pnl: number }>('/api/myagent/quant/executions/summary'),
   quantExecutionReview: (id: number, outcome: { result: string; pnl?: string | null; note?: string }) =>
     request<{ ok: boolean; id: number; status: string }>(`/api/myagent/quant/executions/${id}/review`, { method: 'POST', body: JSON.stringify(outcome) }),
+  quantShadowPreview: () => request<QuantShadowPreview>('/api/myagent/quant/shadow/preview'),
 
   // 概念涨幅轮动矩阵: 每列(日期)各自把所有概念按当天涨幅从高到低排序
   rpsRotation: (days: number, kind?: 'concept' | 'industry', level?: number) =>

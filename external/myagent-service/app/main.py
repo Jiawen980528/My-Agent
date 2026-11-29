@@ -730,6 +730,54 @@ def quant_holdings():
                       "profit": round(profit, 2), "profit_pct": round((price / cost - 1) * 100, 2) if price and cost else 0})
     return {"items": items, "qmt_connected": False, "notice": "当前持仓由截图或手工记录；接入QMT后可自动同步。"}
 
+@app.get("/api/quant/shadow/preview", dependencies=[Depends(require_auth)])
+def quant_shadow_preview():
+    """Return a read-only shadow baseline from confirmed holdings and live quotes.
+
+    This endpoint deliberately does not write holdings/executions and never calls a
+    broker.  Missing quotes remain unavailable instead of becoming a fabricated
+    buy/sell signal; the prediction page can use the snapshot as an auditable input.
+    """
+    holdings = db.list_quant_holdings()
+    if not holdings:
+        return {"items": [], "source": "暂无已确认持仓", "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "notice": "请先录入或确认持仓；影子基线不会读取暗黑模拟盘。"}
+    codes = [str(row["symbol"]).split(".", 1)[0] for row in holdings]
+    quotes: dict = {}
+    source = "行情不可用"
+    try:
+        tickflow = market.get_tickflow_portfolio("portfolio-quotes", {"symbols": ",".join(_qualified_symbol(row["symbol"]) for row in holdings)})
+        quotes = {str(item.get("symbol", "")).upper(): item for item in (tickflow.get("items") or [])}
+        source = str(tickflow.get("source") or "TickFlow")
+    except Exception:
+        try:
+            quotes = market.quote_symbols(codes)
+            source = "公开实时行情（TickFlow不可用时的降级源）"
+        except market.MarketDataError:
+            quotes = {}
+    items = []
+    for holding, code in zip(holdings, codes):
+        qualified = _qualified_symbol(holding["symbol"])
+        quote = quotes.get(qualified) or quotes.get(qualified.replace(".SH", ".SS")) or quotes.get(code) or {}
+        price = quote.get("price")
+        try:
+            price = float(price) if price is not None else None
+        except (TypeError, ValueError):
+            price = None
+        quantity = int(holding["quantity"])
+        cost = float(holding["cost"])
+        items.append({
+            "symbol": qualified, "name": holding["name"], "quantity": quantity,
+            "cost": cost, "price": price, "market_value": round(quantity * price, 2) if price is not None else None,
+            "unrealized_pnl": round((price - cost) * quantity, 2) if price is not None and cost else None,
+            "unrealized_pnl_pct": round((price / cost - 1) * 100, 2) if price is not None and cost else None,
+            "action": "观察（未生成交易信号）" if price is not None else "不可评估",
+            "data_ok": price is not None,
+            "reason": "仅作为持仓影子模拟的实时基线；操作建议必须经过多周期、板块和风险规则。" if price is not None else "缺少可核验实时价格，禁止生成影子动作。",
+        })
+    return {"items": items, "source": source, "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "notice": "只读影子基线：不连接券商、不修改真实持仓、不执行交易。"}
+
 
 _INITIAL_MONITOR = (
     ("159558.SZ", "半导体设备ETF易方达"),
