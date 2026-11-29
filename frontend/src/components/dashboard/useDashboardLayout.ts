@@ -24,6 +24,13 @@ const SAVE_DEBOUNCE_MS = 800
  */
 const HOME_ONLY_WIDGETS = new Set(['paper-summary', 'portfolio-monitor'])
 
+// 看板首屏的最低信息集。用户可以继续拖拽、缩放和移除其它组件，
+// 但升级后不能因为旧的自定义布局而永远看不到市场情绪、板块和竞价信息。
+const COCKPIT_WIDGETS = [
+  'radar', 'distribution', 'concept-rank', 'industry-rank',
+  'auction-benchmark', 'recommendations',
+] as const
+
 function isStandalonePortfolioPage(item: DashboardItem): boolean {
   if (item.t !== 'page-panel') return false
   const path = item.p?.path?.trim().toLowerCase() || ''
@@ -77,6 +84,17 @@ export function useDashboardLayout(): {
     }
     if (!next.some(item => item.t === 'holdings')) {
       next.push({ i: 'holdings', t: 'holdings', x: 0, y: 0, w: 4, h: 12 })
+    }
+    // 对仍保留的自定义布局只补缺失的驾驶舱组件，不覆盖用户原有坐标。
+    // compactLayout 会把新增组件放到现有内容之后，用户随后仍可自由调整。
+    const existingTypes = new Set(next.map(item => item.t))
+    let appendY = next.reduce((max, item) => Math.max(max, item.y + item.h), 0)
+    for (const type of COCKPIT_WIDGETS) {
+      if (existingTypes.has(type)) continue
+      const def = DEFAULT_LAYOUT.find(item => item.t === type)
+      if (!def) continue
+      next.push({ ...def, i: `${def.i}-upgrade`, y: appendY })
+      appendY += def.h
     }
     return compactLayout(next)
   }, [prefs?.dashboard_layout])
