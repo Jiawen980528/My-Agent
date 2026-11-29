@@ -167,7 +167,7 @@ export function HoldingsWidget() {
   })
   return <section className="h-full overflow-auto rounded-card border border-border bg-surface p-3 text-foreground">
     <div className="flex items-center justify-between gap-2">
-      <div><h2 className="text-xs font-semibold">我的个股</h2><p className="mt-0.5 text-[10px] text-muted">实时价格、迷你分时和盈亏 · 点击个股查看完整行情</p></div>
+      <div><h2 className="text-xs font-semibold">我的个股实时小窗</h2><p className="mt-0.5 text-[10px] text-muted">仅显示已确认的真实持仓 · 实时价格、迷你分时和盈亏 · 点击个股弹出完整行情</p></div>
       <div className="flex items-center gap-1"><select aria-label="持仓排序" value={sort} onChange={e => setSort(e.target.value as typeof sort)} className="rounded-btn border border-border bg-base px-1 py-1 text-[10px]"><option value="manual">原顺序</option><option value="pctAsc">涨幅升序</option><option value="pctDesc">涨幅降序</option><option value="profitAsc">盈亏升序</option><option value="profitDesc">盈亏降序</option></select><Link to="/portfolio-terminal" className="shrink-0 rounded-btn border border-border px-2 py-1 text-[10px] text-accent">管理</Link></div>
     </div>
     {holdings.isLoading && <p className="mt-3 text-xs text-muted">加载持仓…</p>}
@@ -339,3 +339,4 @@ export function SectorWatchWidget() {
     <p className="mt-2 text-[10px] text-muted">异动：较上次快照涨幅增加 ≥0.8 个百分点，或量比 ≥2 且日涨幅 ≥2%。页面关闭时不持续监控；公开源非逐笔行情。</p>
   </section>
 }
+
