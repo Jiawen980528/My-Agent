@@ -88,8 +88,9 @@ describe('useDashboardLayout', () => {
     mountHarness()
     expect(latest!.items.some(item => item.t === 'portfolio-monitor')).toBe(false)
     expect(latest!.items.some(item => item.t === 'paper-summary')).toBe(false)
-    expect(latest!.items.find(item => item.t === 'market-overview')?.y).toBe(2)
-    expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(20)
+    expect(latest!.items.find(item => item.t === 'market-cockpit')?.y).toBe(2)
+    expect(latest!.items.find(item => item.t === 'market-overview')?.y).toBe(14)
+    expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(14)
   })
 
   it('does not restore standalone portfolio or paper pages into the market home', () => {
@@ -117,7 +118,7 @@ describe('useDashboardLayout', () => {
     expect(latest!.items.find(item => item.i === 'custom-page')).toMatchObject({ t: 'page-panel', p: { path: '/regime' } })
     expect(latest!.items.some(item => item.t === 'market-overview')).toBe(true)
     expect(latest!.items.some(item => item.t === 'holdings')).toBe(true)
-    expect(latest!.items.some(item => item.t === 'radar')).toBe(true)
+    expect(latest!.items.some(item => item.t === 'market-cockpit')).toBe(true)
     expect(latest!.items.some(item => item.t === 'auction-benchmark')).toBe(true)
     expect(latest!.items.some(item => item.t === 'recommendations')).toBe(true)
   })
@@ -153,7 +154,7 @@ describe('useDashboardLayout', () => {
     }
     mountHarness()
     expect(latest!.items).toEqual(DEFAULT_LAYOUT)
-    expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(20)
+    expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(14)
     expect(latest!.items.find(item => item.t === 'auction-benchmark')).toBeDefined()
     expect(latest!.items.find(item => item.t === 'recommendations')).toBeDefined()
   })

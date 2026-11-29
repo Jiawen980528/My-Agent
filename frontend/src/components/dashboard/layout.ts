@@ -16,7 +16,7 @@ export const MAX_ITEMS = 40
 export const MAX_H = 30
 
 export type WidgetType =
-  | 'indices' | 'kpi' | 'market-overview' | 'distribution' | 'radar' | 'trend'
+  | 'indices' | 'kpi' | 'market-cockpit' | 'market-overview' | 'distribution' | 'radar' | 'trend'
   | 'concept-rank' | 'industry-rank'
   | 'gainers' | 'losers' | 'turnover' | 'activity'
   | 'ladder' | 'monitor' | 'fund-flow' | 'holdings' | 'recommendations' | 'paper-summary' | 'portfolio-monitor' | 'sector-watch' | 'market-news' | 'page-panel' | 'ext-link'
@@ -113,7 +113,7 @@ export function normalizeLayout(
 }
 
 export function cloneItems(items: DashboardItem[]): DashboardItem[] {
-  return items.map(it => ({ ...it, p: it.p ? { ...it.p } : undefined }))
+  return items.map(it => it.p ? ({ ...it, p: { ...it.p } }) : ({ ...it }))
 }
 
 /**
