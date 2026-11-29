@@ -61,7 +61,12 @@ export function useDashboardLayout(): {
     const oldNarrowMarketLayout = normalized.some(item => item.t === 'market-overview' && item.x === 0 && item.y === 2 && item.w === 9)
       && normalized.some(item => item.t === 'holdings' && item.x === 9 && item.y === 2 && item.w === 3)
       && normalized.every(item => defaultIds.has(item.i))
-    const next = hasLegacyHomeLayout || oldDefaultMarketFirstLayout || oldNarrowMarketLayout
+    // 旧版“市场 + 持仓”只有 3~4 个窗口时，不能继续沿用旧的简化首屏，
+    // 否则新版的情绪雷达、板块强弱和集合竞价窗口永远不会出现。
+    const oldMinimalMarketLayout = normalized.length <= 4
+      && normalized.every(item => defaultIds.has(item.i))
+      && !normalized.some(item => ['radar', 'distribution', 'concept-rank', 'industry-rank', 'auction-benchmark', 'ladder', 'trend'].includes(item.t))
+    const next = hasLegacyHomeLayout || oldDefaultMarketFirstLayout || oldNarrowMarketLayout || oldMinimalMarketLayout
       ? cloneItems(DEFAULT_LAYOUT)
       : sanitizeHomeItems(normalized.filter(item => !removedFromHome.has(item.t)))
     if (!next.some(item => item.t === 'market-overview')) {

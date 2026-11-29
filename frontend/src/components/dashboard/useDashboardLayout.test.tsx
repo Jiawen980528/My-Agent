@@ -66,7 +66,7 @@ describe('useDashboardLayout', () => {
       dashboard_layout: { v: 1, items: [{ i: 'indices', t: 'indices', x: 0, y: 0, w: 99, h: 2 }] },
     }
     mountHarness()
-    // 旧布局会补齐新版“市场 + 我的个股”核心窗口，不再带入其它大组件。
+    // 旧布局会迁移到新版市场驾驶舱，不再带入暗黑模拟盘或完整持仓工作区。
     expect(latest!.items).toHaveLength(DEFAULT_LAYOUT.length)
     expect(latest!.items.find(item => item.t === 'indices')?.w).toBe(12) // 越界已规范化
     expect(latest!.items.some(item => item.t === 'market-overview')).toBe(true)
@@ -89,7 +89,7 @@ describe('useDashboardLayout', () => {
     expect(latest!.items.some(item => item.t === 'portfolio-monitor')).toBe(false)
     expect(latest!.items.some(item => item.t === 'paper-summary')).toBe(false)
     expect(latest!.items.find(item => item.t === 'market-overview')?.y).toBe(2)
-    expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(2)
+    expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(30)
   })
 
   it('does not restore standalone portfolio or paper pages into the market home', () => {
@@ -132,7 +132,7 @@ describe('useDashboardLayout', () => {
     expect(latest!.items.find(item => item.t === 'market-overview')?.w).toBe(8)
     expect(latest!.items.find(item => item.t === 'holdings')?.x).toBe(8)
     expect(latest!.items.find(item => item.t === 'holdings')?.w).toBe(4)
-    expect(latest!.items.find(item => item.t === 'kpi')?.w).toBe(8)
+    expect(latest!.items.find(item => item.t === 'kpi')?.w).toBe(12)
   })
 
   it('debounces save with blob payload after local edit', () => {

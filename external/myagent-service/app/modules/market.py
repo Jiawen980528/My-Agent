@@ -539,8 +539,9 @@ def depth_quote(symbol: str) -> dict:
 
 def index_snapshot() -> dict:
     """Return the four core A-share index quotes from Tencent's public feed."""
+    # 000688 is the STAR 50 Index (科创50), not the broader 科创综指.
     targets = [("sh000001", "上证指数"), ("sz399001", "深证成指"),
-               ("sz399006", "创业板指"), ("sh000688", "科创综指")]
+               ("sz399006", "创业板指"), ("sh000688", "科创50")]
     try:
         response = httpx.get(TENCENT_QUOTE_URL + ",".join(code for code, _ in targets), headers=HEADERS, timeout=12.0, follow_redirects=True)
         response.raise_for_status(); response.encoding = "gbk"

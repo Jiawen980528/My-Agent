@@ -178,6 +178,77 @@ function TrendWidget({ ctx }: { ctx: WidgetCtx }) {
   )
 }
 
+/** 盘前竞价驾驶舱：只展示供应商返回的真实竞价结果，不把涨跌幅伪装成竞价量。 */
+function AuctionBenchmarkWidget({ ctx }: { ctx: WidgetCtx }) {
+  const date = ctx.data.as_of ?? undefined
+  const benchmark = useQuery({
+    queryKey: ['dashboard-auction-benchmark', date ?? 'latest'],
+    queryFn: () => api.auctionBenchmark(date),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  })
+  const configs = useQuery({
+    queryKey: ['dashboard-auction-ext-configs'],
+    queryFn: api.extDataList,
+    staleTime: 60_000,
+  })
+  const auctionConfig = configs.data?.items?.find(item =>
+    item.granularity_effective === 'intraday'
+      && /竞价|auction/i.test(`${item.id} ${item.label}`),
+  )
+  const volumeField = auctionConfig?.fields.find(field => /量|额|vol|amount|match/i.test(`${field.name} ${field.label}`))
+  const auctionVolume = useQuery({
+    queryKey: ['dashboard-auction-volume', auctionConfig?.id, volumeField?.name, date ?? 'latest'],
+    queryFn: () => api.extDataSeries(auctionConfig!.id, volumeField!.name, date, undefined, 5, 'intraday'),
+    enabled: !!auctionConfig && !!volumeField,
+    staleTime: 30_000,
+  })
+  const items = (benchmark.data?.items ?? []).slice().sort((a, b) => Number(b.auction_pct ?? -Infinity) - Number(a.auction_pct ?? -Infinity))
+  const sectorRows = useMemo(() => {
+    const groups = new Map<string, { count: number; sum: number; symbols: string[] }>()
+    for (const item of items) for (const tag of (item.tags ?? []).slice(0, 3)) {
+      const row = groups.get(tag) ?? { count: 0, sum: 0, symbols: [] }
+      row.count += 1
+      row.sum += Number(item.auction_pct ?? 0)
+      if (row.symbols.length < 3) row.symbols.push(item.name || item.thscode)
+      groups.set(tag, row)
+    }
+    return [...groups.entries()].map(([name, row]) => ({ name, ...row, avg: row.sum / row.count })).sort((a, b) => b.avg - a.avg || b.count - a.count).slice(0, 3)
+  }, [items])
+  const volumeByDate = useMemo(() => {
+    const out = new Map<string, number>()
+    for (const series of Object.values(auctionVolume.data?.items ?? {})) for (const [ts, raw] of series) {
+      const key = String(ts).slice(0, 10)
+      const value = Number(raw)
+      if (key && Number.isFinite(value)) out.set(key, (out.get(key) ?? 0) + value)
+    }
+    return [...out.entries()].sort(([a], [b]) => a.localeCompare(b))
+  }, [auctionVolume.data?.items])
+  const latestVolume = volumeByDate.at(-1)?.[1]
+  const previousVolume = volumeByDate.at(-2)?.[1]
+  const recentAvg = volumeByDate.length >= 3 ? volumeByDate.slice(0, -1).reduce((sum, [, value]) => sum + value, 0) / (volumeByDate.length - 1) : null
+  const volumeText = latestVolume == null ? '未配置竞价量字段' : `${latestVolume.toLocaleString()} · 较昨日 ${previousVolume ? `${((latestVolume / previousVolume - 1) * 100).toFixed(1)}%` : '—'} · 较近${Math.max(0, volumeByDate.length - 1)}日均值 ${recentAvg ? `${((latestVolume / recentAvg - 1) * 100).toFixed(1)}%` : '—'}`
+  return sectionCard(
+    <div className="flex h-full min-h-0 flex-col">
+      <SectionTitle icon={Flame} title="集合竞价与最强板块" hint={benchmark.data?.trade_date ?? date ?? '最新交易日'} />
+      <div className="mb-1 rounded bg-elevated/45 px-2 py-1.5 text-[10px]">
+        <div className="flex items-center justify-between"><span className="text-muted">竞价量能对比</span><span className={latestVolume == null ? 'text-warning' : 'text-accent'}>{latestVolume == null ? '不可用' : '真实扩展数据'}</span></div>
+        <div className="mt-0.5 font-mono text-[10px] text-secondary">{volumeText}</div>
+        {latestVolume == null && <div className="mt-0.5 text-[9px] text-muted">需在扩展数据配置中启用“集合竞价”时序表及匹配量/成交额字段；不会用涨跌幅替代成交量。</div>}
+      </div>
+      <div className="mb-1.5 rounded bg-accent/5 px-2 py-1.5 text-[10px]">
+        <div className="mb-1 flex items-center justify-between"><b>最强竞价板块</b><span className="text-muted">按竞价涨幅聚合</span></div>
+        {sectorRows.length ? sectorRows.map(row => <div key={row.name} className="flex items-center justify-between gap-1 py-0.5"><span className="truncate">{row.name} <span className="text-muted">{row.count}只 · {row.symbols.join('、')}</span></span><span className="shrink-0 font-mono text-bull">{row.avg >= 0 ? '+' : ''}{row.avg.toFixed(2)}%</span></div>) : <div className="text-muted">暂无带板块标签的竞价数据</div>}
+      </div>
+      <div className="min-h-0 flex-1 space-y-1 overflow-auto">
+        {items.slice(0, 6).map(item => <button key={item.thscode} type="button" onClick={() => ctx.openStock('auction', item.thscode, item.name ?? undefined, items.map(row => ({ symbol: row.thscode, name: row.name ?? undefined })))} className="grid w-full grid-cols-[1fr_auto] gap-2 rounded bg-elevated/35 px-2 py-1 text-left hover:bg-elevated/70"><span className="min-w-0"><span className="block truncate text-[10px] font-medium">{item.name || item.thscode}</span><span className="block truncate text-[9px] text-muted">{item.tags?.slice(0, 2).join(' · ') || item.thscode}</span></span><span className={`font-mono text-[10px] ${Number(item.auction_pct ?? 0) >= 0 ? 'text-bull' : 'text-bear'}`}>{item.auction_pct == null ? '—' : `${item.auction_pct >= 0 ? '+' : ''}${item.auction_pct.toFixed(2)}%`}</span></button>)}
+        {!benchmark.isLoading && !items.length && <div className="py-4 text-center text-[10px] text-muted">{benchmark.data?.message ?? '暂无真实竞价风向标；请确认 Fuyao 竞价能力已配置。'}</div>}
+      </div>
+      <div className="mt-1 border-t border-border/50 pt-1 text-[9px] text-muted">来源：{benchmark.data?.state === 'ok' ? 'fuyao/同花顺竞价' : benchmark.data?.state ?? '读取中'} · 点击个股进入独立个股页</div>
+    </div>,
+  )
+}
+
 function MonitorSection({ ctx }: { ctx: WidgetCtx }) {
   return (
     <section className="h-full overflow-hidden rounded-card border border-border bg-surface/80 p-1.5 shadow-[0_1px_2px_hsl(var(--border)/0.4)] backdrop-blur-sm transition-shadow hover:shadow-[0_2px_8px_hsl(var(--border)/0.5)]">
@@ -257,6 +328,10 @@ export const WIDGET_DEFS: WidgetDef[] = [
         onStockClick={(symbol, name) => ctx.openStock('industry', symbol, name, rankNav(ctx.data.industry_rank))}
         onDimensionClick={ctx.openDimension} />
     ),
+  },
+  {
+    id: 'auction-benchmark', label: '集合竞价与最强板块', icon: Flame, minW: 3, minH: 7, defW: 4, defH: 10,
+    render: ctx => <AuctionBenchmarkWidget ctx={ctx} />,
   },
   {
     id: 'gainers', label: '涨幅榜', icon: TrendingUp, minW: 2, minH: 7, defW: 3, defH: 10,
@@ -352,16 +427,21 @@ export function minSizeOf(t: WidgetType): { w: number; h: number } {
   return { w: d?.minW ?? 2, h: d?.minH ?? 4 }
 }
 
-/** 默认布局 — 市场总览 + 我的个股模式。
- * 首屏只看指数、市场走势/量能和我的个股小窗口。
- * 暗黑模拟盘、推荐、新闻、板块和复盘不放在看板首页，独立页面仍可访问，
- * 需要时可通过「添加窗口」或布局方案手动加入。
+/** 默认布局 — 市场驾驶舱 + 我的个股小窗口。
+ * 首屏展示情绪雷达、广度、板块强弱、竞价风向标和涨停梯队；
+ * 个股K线与详细分析仍由独立个股页/点击预览承载，暗黑模拟盘不放进首页。
  * 坐标必须是竖直压实后的稳定形态(列内不留空隙), 否则 RGL 渲染时会自动上提,
  * 导致「恢复默认」的 JSON 等值判断永不成立、每次都落 blob 而非 null。 */
 export const DEFAULT_LAYOUT: DashboardItem[] = [
   { i: 'indices', t: 'indices', x: 0, y: 0, w: 12, h: 2 },
-  // 市场占主视区，个人真实持仓只在右侧窄窗显示；模拟盘不属于首页。
   { i: 'market-overview', t: 'market-overview', x: 0, y: 2, w: 8, h: 18 },
-  { i: 'holdings', t: 'holdings', x: 8, y: 2, w: 4, h: 12 },
-  { i: 'kpi', t: 'kpi', x: 0, y: 20, w: 8, h: 2 },
+  { i: 'radar', t: 'radar', x: 8, y: 2, w: 4, h: 8 },
+  { i: 'distribution', t: 'distribution', x: 8, y: 10, w: 4, h: 10 },
+  { i: 'concept-rank', t: 'concept-rank', x: 0, y: 20, w: 4, h: 10 },
+  { i: 'industry-rank', t: 'industry-rank', x: 4, y: 20, w: 4, h: 10 },
+  { i: 'auction-benchmark', t: 'auction-benchmark', x: 8, y: 20, w: 4, h: 10 },
+  { i: 'ladder', t: 'ladder', x: 0, y: 30, w: 4, h: 10 },
+  { i: 'trend', t: 'trend', x: 4, y: 30, w: 4, h: 10 },
+  { i: 'holdings', t: 'holdings', x: 8, y: 30, w: 4, h: 10 },
+  { i: 'kpi', t: 'kpi', x: 0, y: 40, w: 12, h: 2 },
 ]
