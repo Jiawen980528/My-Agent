@@ -221,6 +221,15 @@ class QuantExecutionReviewRequest(BaseModel):
     pnl: str | None = Field(default=None, max_length=30)
     note: str = Field(default="", max_length=1000)
 
+class QuantShadowSyncRequest(BaseModel):
+    symbol: str = Field(min_length=1, max_length=40)
+    side: str = Field(pattern=r"^(buy|sell|hold|t_buy|t_sell)$")
+    quantity: int = Field(default=0, ge=0, le=1_000_000_000)
+    decision_at: str = Field(min_length=1, max_length=80)
+    price: str | None = Field(default=None, max_length=30)
+    prediction_id: int | None = Field(default=None, ge=1)
+    note: str = Field(default="", max_length=1000)
+
 SESSION_COOKIE = "myagent_session"
 SESSION_DAYS = 180
 SESSION_MAX_AGE = SESSION_DAYS * 24 * 60 * 60
@@ -998,6 +1007,28 @@ def quant_execution_create(req: QuantExecutionRecordRequest):
         pass
     record_id = db.save_quant_execution(**req.model_dump())
     return {"ok": True, "id": record_id, "line_type": req.line_type, "verified": req.verified}
+
+@app.post("/api/quant/shadow/sync", dependencies=[Depends(require_auth)])
+def quant_shadow_sync(req: QuantShadowSyncRequest):
+    """Idempotently record one decision-page observation in the shadow line.
+
+    This is research-only.  The server fixes the line type/source and never
+    forwards the payload to QMT, PTrade, a broker, or an order endpoint.
+    """
+    existing = db.find_quant_execution(
+        line_type="shadow", symbol=req.symbol, side=req.side,
+        decision_at=req.decision_at, source="decision-guide-auto-shadow",
+    )
+    if existing:
+        return {"ok": True, "created": False, "id": existing["id"], "line_type": "shadow"}
+    record_id = db.save_quant_execution(
+        line_type="shadow", prediction_id=req.prediction_id, symbol=req.symbol,
+        side=req.side, quantity=req.quantity, decision_at=req.decision_at,
+        execution_at=None, price=req.price, fee=None, slippage_bps=None,
+        source="decision-guide-auto-shadow", verified=False,
+        note=req.note or "决策页自动影子观察；仅模拟，不自动下单",
+    )
+    return {"ok": True, "created": True, "id": record_id, "line_type": "shadow"}
 
 @app.get("/api/quant/executions", dependencies=[Depends(require_auth)])
 def quant_execution_list(limit: int = 2000, line_type: str | None = None, symbol: str | None = None):
