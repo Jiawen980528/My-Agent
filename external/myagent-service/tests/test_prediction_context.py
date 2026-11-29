@@ -2,6 +2,7 @@ from datetime import datetime
 from dataclasses import replace
 
 from app import db, main
+from app.modules import quant_news
 
 
 def _use_temp_db(monkeypatch, tmp_path):
@@ -161,3 +162,21 @@ def test_prediction_context_only_reuses_reviewed_history_before_cutoff(monkeypat
     ))
     assert result["future_data_excluded"] is True
     assert [row["target_key"] for row in result["learning_history"]] == ["159558.SZ"]
+
+
+def test_news_review_is_append_only_and_returned_with_headlines(monkeypatch, tmp_path):
+    _use_temp_db(monkeypatch, tmp_path)
+    url = "https://example.test/news"
+    with db.session() as connection:
+        connection.execute(
+            "INSERT INTO quant_news_items(url,title,source,published_at,fetched_at) VALUES(?,?,?,?,?)",
+            (url, "测试新闻", "test", "2026-11-29T09:30:00+08:00", "2026-11-29T09:31:00+08:00"),
+        )
+    review_id = db.save_quant_news_review(url=url, symbol="159558.SZ", result="positive", observed_return_pct=1.2, note="板块同步走强")
+    assert review_id > 0
+    reviews = db.list_quant_news_reviews(url=url)
+    assert reviews[0]["observed_return_pct"] == 1.2
+    monkeypatch.setattr(quant_news, "refresh_news", lambda: {"status": "ok", "fetched": 0})
+    feed = quant_news.headlines([], interval_minutes=15)
+    assert feed["items"][0]["reviews"][0]["result"] == "positive"
+
