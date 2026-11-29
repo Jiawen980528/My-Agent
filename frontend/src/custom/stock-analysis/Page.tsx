@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Sparkles, LineChart, History as HistoryIcon, Loader2, ExternalLink, Bell, AlertTriangle } from 'lucide-react'
 import { PageHeader } from '@/components/PageHeader'
@@ -26,8 +27,11 @@ import {
  *  - 报告胶囊用蓝色系,与财务分析(紫色)并存
  */
 export function StockAnalysis() {
-  const [symbol, setSymbol] = useState<string>('')
-  const [name, setName] = useState<string>('')
+  const [searchParams] = useSearchParams()
+  const querySymbol = searchParams.get('symbol')?.trim() || ''
+  const queryName = searchParams.get('name')?.trim() || ''
+  const [symbol, setSymbol] = useState<string>(querySymbol)
+  const [name, setName] = useState<string>(queryName)
   const [checking, setChecking] = useState(false)
   const [confirmReport, setConfirmReport] = useState<{ id: string; created_at: string; focus: string } | null>(null)
   const [previewSymbol, setPreviewSymbol] = useState<string | null>(null)
@@ -39,12 +43,19 @@ export function StockAnalysis() {
 
   // 自动恢复上次选中的股票(切走再回来不丢)。useLastStock 的 last 来自 localStorage, 同步可用。
   useEffect(() => {
-    if (!symbol && lastStock) {
+    if (!querySymbol && !symbol && lastStock) {
       setSymbol(lastStock.symbol)
       setName(lastStock.name)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [querySymbol])
+
+  useEffect(() => {
+    if (!querySymbol) return
+    setSymbol(querySymbol)
+    if (queryName) setName(queryName)
+    rememberStock(querySymbol, queryName)
+  }, [querySymbol, queryName, rememberStock])
 
   const onSelect = (sym: string, nm: string) => {
     setSymbol(sym)

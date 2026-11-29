@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, RefreshCw, Clock, LineChart, Star, RadioTower, Maximize2, Minimize2, Activity } from 'lucide-react'
 import { api } from '@/lib/api'
@@ -427,6 +428,16 @@ export function StockPreviewDialogContent({ symbol, name, onClose, triggerInfo, 
                 >
                   <RefreshCw className="h-4 w-4" />
                 </button>
+
+                {/* 独立个股页：看板只做预览，完整K线/指标/AI分析在个股页承载 */}
+                <Link
+                  to={`/stock-analysis?symbol=${encodeURIComponent(symbol)}${name ? `&name=${encodeURIComponent(name)}` : ''}`}
+                  onClick={onClose}
+                  className="inline-flex items-center gap-1 rounded-btn border border-accent/35 bg-accent/10 px-2 py-1 text-[10px] text-accent transition-colors hover:bg-accent/20"
+                  title="打开独立个股分析页"
+                >
+                  <LineChart className="h-3 w-3" />个股页
+                </Link>
 
                 {/* 放大 / 缩小 */}
                 <button
