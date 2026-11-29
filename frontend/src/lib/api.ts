@@ -5110,7 +5110,7 @@ export const api = {
     request<{ fills: PaperFill[] }>(accUrl('/api/paper/trades', account)),
 
   paperNav: (account?: string) =>
-    request<{ nav: Array<{ date: string; cash: number; mv: number; nav: number }> }>(accUrl('/api/paper/nav', account)),
+    request<{ nav: Array<{ date: string; cash: number; mv: number; nav: number; benchmark_close?: number }> }>(accUrl('/api/paper/nav', account)),
 
   paperStats: (account?: string) =>
     request<PaperStats>(accUrl('/api/paper/stats', account)),
