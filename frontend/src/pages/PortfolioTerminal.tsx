@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, Calculator, ImagePlus, LayoutDashboard, Loader2, Plus, Save } from 'lucide-react'
 import { StockPreviewDialog } from '@/components/StockPreviewDialog'
 import { api, type WatchlistImportCandidate } from '@/lib/api'
+import { setUiPref } from '@/lib/uiPrefs'
 
 type Holding = { symbol: string; name: string; sector?: string; quantity: number; cost: number; price?: number; pct?: number; profit?: number; profit_pct?: number; holding_source?: string | null; is_recorded_holding?: boolean }
 type ExternalRow = { symbol: string; name: string; last?: number | null; change_pct?: number | null; status?: string; as_of?: string | null }
@@ -19,6 +20,7 @@ type HoldingBoardImpact = {
   market_date?: string | null
   status?: string
 }
+type BoardOption = { code: string; name: string; pct?: number | null }
 
 /** 持仓库允许保存六位纯代码，但详情/K线查询必须使用完整交易所代码。 */
 function qualifiedSymbol(value: string) {
@@ -42,6 +44,19 @@ async function readJson<T>(url: string): Promise<T> {
 function num(value: string | number | null | undefined) {
   const parsed = Number(value)
   return Number.isFinite(parsed) ? parsed : null
+}
+
+function readLinkedBoards(): Record<string, BoardOption> {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem('portfolio-terminal-linked-boards') || '{}')
+    if (!raw || typeof raw !== 'object') return {}
+    return Object.fromEntries(Object.entries(raw).filter(([, value]) => {
+      const item = value as Partial<BoardOption> | null
+      return Boolean(item && typeof item.code === 'string' && typeof item.name === 'string')
+    })) as Record<string, BoardOption>
+  } catch {
+    return {}
+  }
 }
 
 function HoldingTools() {
@@ -179,9 +194,23 @@ function CompactHoldingsView() {
   })
   const [preview, setPreview] = useState<{ symbol: string; name?: string } | null>(null)
   const [impactTarget, setImpactTarget] = useState<{ symbol: string; name: string } | null>(null)
+  const [linkedBoards, setLinkedBoards] = useState<Record<string, BoardOption>>(() => readLinkedBoards())
+  const [boardQuery, setBoardQuery] = useState('')
+  const [boardSearch, setBoardSearch] = useState('')
+  const selectedBoard = impactTarget ? linkedBoards[impactTarget.symbol] : undefined
+  const boardCatalog = useQuery({
+    queryKey: ['myagent-portfolio-board-search', boardSearch],
+    queryFn: () => readJson<{ items?: BoardOption[]; source?: string }>(`/quant/api/myagent/fund-flow/sectors?q=${encodeURIComponent(boardSearch)}&limit=20`),
+    enabled: boardSearch.trim().length >= 2,
+    staleTime: 10 * 60_000,
+  })
   const boardImpact = useQuery({
-    queryKey: ['myagent-portfolio-board-impact', impactTarget?.symbol || 'none'],
-    queryFn: () => readJson<HoldingBoardImpact>(`/quant/api/myagent/portfolio/board/${encodeURIComponent(impactTarget!.symbol)}`),
+    queryKey: ['myagent-portfolio-board-impact', impactTarget?.symbol || 'none', selectedBoard?.code || 'auto'],
+    queryFn: () => {
+      if (!selectedBoard) return readJson<HoldingBoardImpact>(`/quant/api/myagent/portfolio/board/${encodeURIComponent(impactTarget!.symbol)}`)
+      const period = /\.TI$/i.test(selectedBoard.code) ? 'daily' : '1m'
+      return readJson<HoldingBoardImpact>(`/quant/api/myagent/fund-flow/sector-kline?sector=${encodeURIComponent(selectedBoard.code)}&name=${encodeURIComponent(selectedBoard.name)}&period=${period}`)
+    },
     enabled: Boolean(impactTarget?.symbol),
     staleTime: 30_000,
     refetchInterval: 60_000,
@@ -215,6 +244,14 @@ function CompactHoldingsView() {
     return [...byCode.values()]
   }, [holdings.data?.items, snapshot.data?.items])
   const totalPnl = rows.reduce((sum, row) => sum + (num(row.profit) || 0), 0)
+  const chooseBoard = (board: BoardOption) => {
+    if (!impactTarget) return
+    const next = { ...linkedBoards, [impactTarget.symbol]: board }
+    setLinkedBoards(next)
+    setUiPref('portfolio-terminal-linked-boards', JSON.stringify(next))
+    setBoardQuery('')
+    setBoardSearch('')
+  }
   return <section className="rounded-card border border-border bg-surface p-3 text-foreground">
     <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-semibold">我的持仓</h2><p className="mt-0.5 text-[11px] text-muted">只显示核心持仓数据；点击个股查看实时分时和K线</p></div><div className="text-right text-[11px] text-muted">{rows.length} 只 · 浮盈亏 <b className={totalPnl >= 0 ? 'text-bull' : 'text-bear'}>{totalPnl >= 0 ? '+' : ''}{totalPnl.toFixed(2)}</b></div></div>
     {(holdings.isLoading || snapshot.isLoading) && <p className="py-8 text-center text-xs text-muted">读取持仓与行情…</p>}
@@ -225,6 +262,13 @@ function CompactHoldingsView() {
         <div><b>{impactTarget.name}</b><span className="ml-2 font-mono text-muted">{impactTarget.symbol}</span><span className="ml-2 text-accent">关联板块影响</span></div>
         <button type="button" onClick={() => setImpactTarget(null)} className="text-muted hover:text-foreground">关闭</button>
       </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <span className="text-muted">当前板块：<b className="text-secondary">{selectedBoard?.name || boardImpact.data?.board?.name || '自动匹配'}</b>{selectedBoard?.code && <span className="ml-1 font-mono text-[10px] text-muted">{selectedBoard.code}</span>}</span>
+        <input aria-label="搜索关联板块" value={boardQuery} onChange={event => setBoardQuery(event.target.value)} placeholder="搜索板块名称或代码" className="min-w-[180px] flex-1 rounded border border-border bg-base px-2 py-1 text-[11px]" />
+        <button type="button" onClick={() => setBoardSearch(boardQuery.trim())} disabled={boardQuery.trim().length < 2} className="rounded border border-accent/50 px-2 py-1 text-accent disabled:opacity-50">搜索</button>
+        {selectedBoard && <button type="button" onClick={() => { const next = { ...linkedBoards }; delete next[impactTarget.symbol]; setLinkedBoards(next); setUiPref('portfolio-terminal-linked-boards', JSON.stringify(next)) }} className="rounded border border-border px-2 py-1 text-muted">恢复自动</button>}
+      </div>
+      {boardSearch && <div className="mt-1 flex max-h-24 flex-wrap gap-1 overflow-auto rounded border border-border bg-base/60 p-1"><span className="w-full text-[10px] text-muted">{boardCatalog.isLoading ? '搜索中…' : boardCatalog.data?.source || '来源未标注'}</span>{(boardCatalog.data?.items || []).map(board => <button key={board.code} type="button" onClick={() => chooseBoard(board)} className="rounded border border-border px-2 py-1 text-left hover:border-accent hover:text-accent">{board.name}<span className="ml-1 font-mono text-[10px] text-muted">{board.code}</span></button>)}{!boardCatalog.isLoading && !(boardCatalog.data?.items || []).length && <span className="text-warning">未找到板块；可尝试完整名称、同花顺代码或关键词。</span>}</div>}
       {boardImpact.isLoading && <p className="mt-2 text-muted">读取真实板块行情与资金流…</p>}
       {boardImpact.error && <p className="mt-2 text-danger">板块数据读取失败：{(boardImpact.error as Error).message}</p>}
       {!boardImpact.isLoading && !boardImpact.error && boardImpact.data && <>
@@ -309,3 +353,4 @@ export function PortfolioTerminal() {
     </div>
   )
 }
+
