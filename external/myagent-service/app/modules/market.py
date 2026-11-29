@@ -574,6 +574,39 @@ def market_sentiment(force: bool = False, scope: str = "all") -> dict:
     """Compute an A-share breadth snapshot and label its live/closed phase."""
     if scope not in {"all", "hs", "hs_no_st"}:
         raise ValueError("市场口径仅支持 all、hs、hs_no_st")
+    # The shared TickFlow bridge already aggregates the full-market breadth,
+    # amount, ARM, limits and emotion metrics from the same snapshot used by
+    # the dashboard. Prefer it for the default all-market view so the mobile
+    # and MyAgent quant pages do not silently recompute from a different public
+    # quote source. Special scopes still use the local public calculation.
+    if scope == "all":
+        context = get_tickflow_context([])
+        tf_market = context.get("market") if isinstance(context, dict) else None
+        if isinstance(tf_market, dict) and isinstance(tf_market.get("breadth"), dict):
+            status = tf_market.get("quote_status") or {}
+            as_of = tf_market.get("as_of") or context.get("as_of") or ""
+            breadth = tf_market.get("breadth") or {}
+            emotion = tf_market.get("emotion") or {}
+            interval = status.get("interval_s") or 0
+            return {
+                **tf_market,
+                "trade_date": str(as_of)[:10],
+                "generated_at": context.get("generated_at") or as_of,
+                "score": emotion.get("score"),
+                "label": emotion.get("label"),
+                "total": breadth.get("total", 0),
+                "up": breadth.get("up", 0),
+                "down": breadth.get("down", 0),
+                "flat": breadth.get("flat", 0),
+                "source": context.get("source") or "TickFlow",
+                "is_live": bool(status.get("is_trading_hours")),
+                "refresh_seconds": interval,
+                "scope": "all",
+                "scope_label": "沪深京全A",
+                "listed_total": breadth.get("total", 0),
+                "excluded_no_price": 0,
+                "notice": "TickFlow统一市场快照；指数、宽度、成交额、情绪和板块排行使用同一时间戳。",
+            }
     symbols = all_a_share_symbols()
     quotes = quote_symbols(symbols)
     selected_symbols = [code for code in symbols if scope == "all" or not code.startswith(("4", "8", "9"))]
