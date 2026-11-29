@@ -101,6 +101,8 @@ export function Dashboard() {
   }, [setDashItems])
   /** 追加窗口后进入布局编辑，并定位到新窗口。 */
   const addDashWidget = useCallback((t: WidgetType, props?: Record<string, string>) => {
+    // 模拟盘和完整持仓工作区只在独立页面使用，不塞回市场首页。
+    if (t === 'paper-summary' || t === 'portfolio-monitor') return
     const def = widgetDef(t)
     if (!def) return
     if (dashItems.length >= MAX_ITEMS) return

@@ -15,6 +15,13 @@ import { cloneItems, compactLayout, toBlob, type DashboardItem } from './layout'
 
 const SAVE_DEBOUNCE_MS = 800
 
+/** 看板首页只保留市场主区和个人个股摘要；模拟盘/完整持仓工作区是独立页面。 */
+const HOME_ONLY_WIDGETS = new Set(['paper-summary', 'portfolio-monitor'])
+
+function sanitizeHomeItems(items: DashboardItem[]): DashboardItem[] {
+  return items.filter(item => !HOME_ONLY_WIDGETS.has(item.t))
+}
+
 export function useDashboardLayout(): {
   items: DashboardItem[]
   setItems: (next: DashboardItem[]) => void
@@ -40,7 +47,7 @@ export function useDashboardLayout(): {
       && normalized.every(item => defaultIds.has(item.i))
     const next = hasLegacyHomeLayout || oldHoldingsBelowMarket
       ? cloneItems(DEFAULT_LAYOUT)
-      : normalized.filter(item => !removedFromHome.has(item.t))
+      : sanitizeHomeItems(normalized.filter(item => !removedFromHome.has(item.t)))
     if (!next.some(item => item.t === 'market-overview')) {
       next.push({ i: 'market-overview', t: 'market-overview', x: 0, y: 0, w: 12, h: 16 })
     }
@@ -68,5 +75,11 @@ export function useDashboardLayout(): {
     return () => window.clearTimeout(timer)
   }, [local, retry])
 
-  return { items: local ?? saved, setItems: setLocal, saveError, retrySave: () => setRetry(value => value + 1) }
+  return {
+    items: local ?? saved,
+    // 布局导入、拖拽和旧版恢复都经过同一条入口，避免暗黑模拟盘重新写回首页。
+    setItems: next => setLocal(sanitizeHomeItems(next)),
+    saveError,
+    retrySave: () => setRetry(value => value + 1),
+  }
 }
