@@ -13,7 +13,7 @@
     <view class="row"><text>市场环境</text><text class="muted">{{market.trade_date || '等待验证'}}</text></view>
     <view wx:if="{{market}}" class="stats"><view><text class="stat up">{{market.up}}</text><text class="muted">上涨</text></view><view><text class="stat">{{market.flat}}</text><text class="muted">平盘</text></view><view><text class="stat down">{{market.down}}</text><text class="muted">下跌</text></view><view><text class="stat accent">{{market.score}}</text><text class="muted">情绪分</text></view></view>
     <text wx:if="{{marketError}}" class="error">{{marketError}}</text><text wx:if="{{!market && !marketError}}" class="muted">验证令牌后读取市场宽度与情绪数据。</text>
-    <view class="curve"><view class="row"><text>上证指数实时分时</text><text class="muted">{{marketCurveSource}}</text></view><canvas canvas-id="marketCurve" class="market-chart" width="690" height="180"></canvas><text wx:if="{{marketCurveError}}" class="muted">{{marketCurveError}}</text></view>
+    <view class="curve"><view class="row"><text>上证指数实时分时</text><text class="muted">{{marketCurveSource}}</text></view><canvas canvas-id="marketCurve" class="market-chart" width="690" height="180"></canvas><view class="legend"><text class="legend-index">■ 权重线</text><text wx:if="{{hasLeadingLine}}" class="legend-leading">■ 题材/等权线 · 覆盖{{marketLeadingCoverage}}只</text><text wx:else class="muted">题材/等权参考线：当前覆盖不足，未生成</text></view><text wx:if="{{marketCurveError}}" class="muted">{{marketCurveError}}</text></view>
   </view>
   <view class="card">
     <view class="row"><text>我的个股</text><text class="muted">实时摘要 · {{holdingsSource}}</text></view>

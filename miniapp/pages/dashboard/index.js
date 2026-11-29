@@ -1,7 +1,7 @@
 const { request, requestCore } = require('../../utils/api')
 const app = getApp()
 Page({
-  data: { token: '', status: '未验证', statusClass: 'muted', market: null, marketError: '', marketBars: [], marketCurveSource: '', marketCurveError: '', holdings: [], holdingsSource: '', holdingsError: '' },
+  data: { token: '', status: '未验证', statusClass: 'muted', market: null, marketError: '', marketBars: [], marketLeadingBars: [], marketLeadingCoverage: 0, hasLeadingLine: false, marketCurveSource: '', marketCurveError: '', holdings: [], holdingsSource: '', holdingsError: '' },
   onShow() {
     this.onHide()
     const token = app.globalData.getToken()
@@ -28,27 +28,41 @@ Page({
       .catch(error => this.setData({ marketError: error.message || '市场情绪暂不可用' }))
   },
   loadMarketCurve() {
-    requestCore('/kline/minute?symbol=000001.SH&live=1')
+    requestCore('/index/minute?symbol=000001.SH')
       .then(data => {
         const bars = (data.rows || []).filter(row => Number.isFinite(Number(row.close))).slice(-240)
-        this.setData({ marketBars: bars, marketCurveSource: data.source || '来源未标注', marketCurveError: bars.length ? '' : '当前没有可用的真实分钟数据' })
-        this.drawMarketCurve(bars)
+        const leading = (data.leading_rows || []).filter(row => Number.isFinite(Number(row.close))).slice(-240)
+        const hasLeadingLine = leading.length > 0
+        this.setData({ marketBars: bars, marketLeadingBars: leading, marketLeadingCoverage: Number(data.leading_coverage || 0), hasLeadingLine, marketCurveSource: data.source || '来源未标注', marketCurveError: bars.length ? '' : '当前没有可用的真实分钟数据' })
+        this.drawMarketCurve(bars, leading)
       })
-      .catch(error => this.setData({ marketBars: [], marketCurveSource: '', marketCurveError: error.message || '实时曲线暂不可用' }))
+      .catch(error => this.setData({ marketBars: [], marketLeadingBars: [], marketLeadingCoverage: 0, hasLeadingLine: false, marketCurveSource: '', marketCurveError: error.message || '实时曲线暂不可用' }))
   },
-  drawMarketCurve(bars) {
+  drawMarketCurve(bars, leading = []) {
     if (!bars.length) return
     const ctx = wx.createCanvasContext('marketCurve', this)
     const width = 690; const height = 180
     const values = bars.map(row => Number(row.close)).filter(Number.isFinite)
-    const min = Math.min(...values); const max = Math.max(...values); const span = max - min || 1
-    ctx.setStrokeStyle('#4aa3ff'); ctx.setLineWidth(2); ctx.beginPath()
-    values.forEach((value, index) => {
-      const x = values.length === 1 ? width / 2 : index / (values.length - 1) * width
-      const y = 12 + (max - value) / span * (height - 24)
-      if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
-    })
-    ctx.stroke(); ctx.draw()
+    const leadingByTime = new Map(leading.map(row => [String(row.datetime || '').slice(0, 16), Number(row.close)]))
+    const leadingValues = bars.map(row => leadingByTime.get(String(row.datetime || '').slice(0, 16))).filter(Number.isFinite)
+    const allValues = values.concat(leadingValues)
+    const min = Math.min(...allValues); const max = Math.max(...allValues); const span = max - min || 1
+    const drawLine = (series, color, widthPx) => {
+      ctx.setStrokeStyle(color); ctx.setLineWidth(widthPx); ctx.beginPath()
+      let started = false
+      series.forEach((value, index) => {
+        if (!Number.isFinite(value)) return
+        const x = values.length === 1 ? width / 2 : index / (values.length - 1) * width
+        const y = 12 + (max - value) / span * (height - 24)
+        if (!started) { ctx.moveTo(x, y); started = true } else ctx.lineTo(x, y)
+      })
+      if (started) ctx.stroke()
+    }
+    drawLine(values, '#f4f7fb', 2)
+    drawLine(bars.map(row => leadingByTime.get(String(row.datetime || '').slice(0, 16))), '#f3b34c', 2)
+    // The reference line is only drawn from the server-provided real series;
+    // it is never replaced by an average of the index bars.
+    ctx.draw()
   },
   loadHoldings() {
     request('/quant/portfolio/snapshot')
@@ -61,5 +75,5 @@ Page({
       }))
       .catch(error => this.setData({ holdingsError: error.message || '我的个股暂不可用' }))
   },
-  clearToken() { app.globalData.clearToken(); this.setData({ token: '', status: '已清除令牌', statusClass: 'muted', market: null, marketBars: [], marketCurveSource: '', marketCurveError: '', holdings: [], holdingsSource: '', marketError: '', holdingsError: '' }) },
+  clearToken() { app.globalData.clearToken(); this.setData({ token: '', status: '已清除令牌', statusClass: 'muted', market: null, marketBars: [], marketLeadingBars: [], marketLeadingCoverage: 0, hasLeadingLine: false, marketCurveSource: '', marketCurveError: '', holdings: [], holdingsSource: '', marketError: '', holdingsError: '' }) },
 })
