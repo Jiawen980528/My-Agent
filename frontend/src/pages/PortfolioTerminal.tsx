@@ -22,6 +22,7 @@ type HoldingBoardImpact = {
   status?: string
 }
 type BoardOption = { code: string; name: string; pct?: number | null }
+type BoardImpactSummary = { label: '偏利好' | '观望' | '风险偏高'; tone: 'bull' | 'warning' | 'bear'; reasons: string[] }
 
 /** 持仓库允许保存六位纯代码，但详情/K线查询必须使用完整交易所代码。 */
 function qualifiedSymbol(value: string) {
@@ -62,6 +63,25 @@ function parseLinkedBoards(value: unknown): Record<string, BoardOption> {
 
 function readLinkedBoards(): Record<string, BoardOption> {
   try { return parseLinkedBoards(window.localStorage.getItem('portfolio-terminal-linked-boards')) } catch { return {} }
+}
+
+function summarizeBoardImpact(data: HoldingBoardImpact | undefined): BoardImpactSummary {
+  const rows = data?.rows || []
+  const first = Number(rows[0]?.close)
+  const last = Number(rows.at(-1)?.close)
+  const boardPct = Number.isFinite(first) && first > 0 && Number.isFinite(last) ? (last / first - 1) * 100 : null
+  const latestFlow = data?.flow?.at(-1)
+  const mainFlow = latestFlow?.main_yi == null ? null : Number(latestFlow.main_yi)
+  const reasons: string[] = []
+  if (boardPct == null) reasons.push('板块涨跌缺少可核验曲线')
+  else reasons.push(`板块区间 ${boardPct >= 0 ? '+' : ''}${boardPct.toFixed(2)}%`)
+  if (data?.flow_status === 'ok' && mainFlow != null && Number.isFinite(mainFlow)) reasons.push(`主力最新 ${mainFlow >= 0 ? '+' : ''}${mainFlow.toFixed(3)} 亿`)
+  else reasons.push('真实资金流暂不可用，未用涨跌替代')
+  reasons.push('龙头、炸板、封板率需从市场监控页单独核验')
+  reasons.push('指数环境未在本次板块接口返回，不能据此单独生成交易结论')
+  if (boardPct != null && boardPct >= 0.5 && (mainFlow == null || mainFlow >= 0)) return { label: '偏利好', tone: 'bull', reasons }
+  if (boardPct != null && boardPct <= -0.5 || mainFlow != null && mainFlow < 0) return { label: '风险偏高', tone: 'bear', reasons }
+  return { label: '观望', tone: 'warning', reasons }
 }
 
 function HoldingTools() {
@@ -282,6 +302,7 @@ function CompactHoldingsView() {
       {boardImpact.isLoading && <p className="mt-2 text-muted">读取真实板块行情与资金流…</p>}
       {boardImpact.error && <p className="mt-2 text-danger">板块数据读取失败：{(boardImpact.error as Error).message}</p>}
       {!boardImpact.isLoading && !boardImpact.error && boardImpact.data && <>
+        {(() => { const summary = summarizeBoardImpact(boardImpact.data); return <div className="mt-2 rounded border border-border bg-base/60 p-2"><div className="flex flex-wrap items-center gap-2"><b>持仓影响</b><span className={`rounded px-2 py-0.5 ${summary.tone === 'bull' ? 'bg-bull/15 text-bull' : summary.tone === 'bear' ? 'bg-bear/15 text-bear' : 'bg-warning/15 text-warning'}`}>{summary.label}</span><span className="text-[10px] text-muted">仅研究提醒，不自动下单</span></div><div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-secondary">{summary.reasons.map(reason => <span key={reason}>· {reason}</span>)}</div></div> })()}
         <div className="mt-2 grid gap-1.5 sm:grid-cols-4">
           <span className="rounded bg-base/60 px-2 py-1.5">板块 <b>{boardImpact.data.board?.name || '未绑定'}</b><small className="ml-1 text-muted">{boardImpact.data.board?.code || ''}</small></span>
           <span className="rounded bg-base/60 px-2 py-1.5">最新板块价 <b>{boardImpact.data.rows?.at(-1)?.close == null ? '—' : Number(boardImpact.data.rows.at(-1)?.close).toFixed(3)}</b></span>
