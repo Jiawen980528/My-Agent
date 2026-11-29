@@ -40,3 +40,23 @@ def test_scoped_sentiment_does_not_claim_tickflow_all_market_snapshot(monkeypatc
     result = market.market_sentiment(scope="hs")
     assert result["scope"] == "hs"
     assert "TickFlow统一市场快照" not in result["notice"]
+
+
+def test_all_market_sentiment_does_not_expose_unavailable_source_when_snapshot_exists(monkeypatch):
+    monkeypatch.setattr(
+        market,
+        "get_tickflow_context",
+        lambda symbols: {
+            "source": "unavailable",
+            "as_of": "2026-11-29",
+            "market": {
+                "as_of": "2026-11-29",
+                "quote_status": {"is_trading_hours": False, "interval_s": 60},
+                "breadth": {"total": 2, "up": 1, "down": 1, "flat": 0},
+                "emotion": {"score": 50, "label": "均衡"},
+            },
+        },
+    )
+    result = market.market_sentiment(scope="all")
+    assert result["source"] == "TickFlow"
+    assert result["total"] == 2

@@ -588,6 +588,9 @@ def market_sentiment(force: bool = False, scope: str = "all") -> dict:
             breadth = tf_market.get("breadth") or {}
             emotion = tf_market.get("emotion") or {}
             interval = status.get("interval_s") or 0
+            source = str(context.get("source") or "").strip()
+            if source.lower() in {"", "unavailable", "unknown", "none"}:
+                source = "TickFlow"
             return {
                 **tf_market,
                 "trade_date": str(as_of)[:10],
@@ -598,7 +601,7 @@ def market_sentiment(force: bool = False, scope: str = "all") -> dict:
                 "up": breadth.get("up", 0),
                 "down": breadth.get("down", 0),
                 "flat": breadth.get("flat", 0),
-                "source": context.get("source") or "TickFlow",
+                "source": source,
                 "is_live": bool(status.get("is_trading_hours")),
                 "refresh_seconds": interval,
                 "scope": "all",
