@@ -2193,6 +2193,24 @@ function AccountPanel({ acc, name, onDeleted }: { acc: string; name?: string; on
   const nav = navQ.data?.nav ?? []
   const stats = statsQ.data
   const pnlPct = ov.initial_cash && ov.initial_cash > 0 ? ((ov.total_pnl ?? 0) / ov.initial_cash) * 100 : 0
+  const dailyAttribution = useMemo(() => {
+    const fillsByDate = new Map<string, number>()
+    for (const fill of allFills) {
+      if (fill.kind === 'corp_action') continue
+      fillsByDate.set(fill.date, (fillsByDate.get(fill.date) ?? 0) + 1)
+    }
+    return nav.slice(-30).map((row, index, rows) => {
+      const previous = rows[index - 1]
+      const change = previous && Number(previous.nav) > 0 ? (Number(row.nav) / Number(previous.nav) - 1) * 100 : null
+      return {
+        date: row.date,
+        nav: Number(row.nav),
+        change,
+        delta: previous ? Number(row.nav) - Number(previous.nav) : null,
+        fills: fillsByDate.get(row.date) ?? 0,
+      }
+    }).reverse()
+  }, [allFills, nav])
 
   /** 导出全部成交台账 CSV (带 BOM, Excel 可直接打开); 口径与页面「成交台账」一致 */
   const exportTradesCsv = () => {
@@ -2274,6 +2292,19 @@ function AccountPanel({ acc, name, onDeleted }: { acc: string; name?: string; on
             <div className="rounded-card border border-border bg-surface p-4">
               <div className="text-sm font-medium">净值曲线 <span className="ml-1 text-[10px] text-muted">按交易日收盘定版</span></div>
               {nav.length > 0 ? <NavChart nav={nav} /> : <div className="py-10 text-center text-xs text-muted">暂无定版净值 — 交易日盘后管道自动结算</div>}
+            </div>
+
+            <div className="rounded-card border border-border bg-surface p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div><div className="text-sm font-medium">每日净值归因</div><div className="mt-0.5 text-[10px] text-muted">按真实定版净值计算日变化，并列出当日模拟成交数；不把净值变化虚构成个股贡献</div></div>
+                <span className="text-[10px] text-muted">最近 {dailyAttribution.length} 个交易日</span>
+              </div>
+              {dailyAttribution.length === 0 ? <div className="py-6 text-center text-xs text-muted">暂无盘后净值数据，完成一次模拟盘结算后这里会自动生成</div> : <div className="mt-2 overflow-x-auto">
+                <table className="w-full min-w-[560px] text-xs">
+                  <thead><tr className="border-b border-border text-left text-[10px] text-muted"><th className="py-1.5 font-normal">交易日</th><th className="py-1.5 text-right font-normal">收盘净值</th><th className="py-1.5 text-right font-normal">日变化</th><th className="py-1.5 text-right font-normal">净值变动额</th><th className="py-1.5 text-right font-normal">模拟成交</th><th className="py-1.5 text-right font-normal">解释</th></tr></thead>
+                  <tbody className="font-mono">{dailyAttribution.map(row => <tr key={row.date} className="border-b border-border/50 last:border-0"><td className="py-1.5 text-muted">{row.date}</td><td className="py-1.5 text-right">{Number.isFinite(row.nav) ? row.nav.toFixed(4) : '—'}</td><td className={cn('py-1.5 text-right', row.change == null ? 'text-muted' : priceColorClass(row.change))}>{row.change == null ? '基准日' : `${row.change >= 0 ? '+' : ''}${row.change.toFixed(2)}%`}</td><td className={cn('py-1.5 text-right', row.delta == null ? 'text-muted' : priceColorClass(row.delta))}>{row.delta == null ? '—' : `${row.delta >= 0 ? '+' : ''}${fmtMoney(row.delta)}`}</td><td className="py-1.5 text-right">{row.fills}</td><td className="py-1.5 text-right text-[10px] text-muted">{row.fills ? '含成交/费用与持仓估值变化' : '主要为持仓估值变化'}</td></tr>)}</tbody>
+                </table>
+              </div>}
             </div>
 
             {stats?.attribution && stats.attribution.length > 0 && (
@@ -2585,3 +2616,4 @@ function AccountPanel({ acc, name, onDeleted }: { acc: string; name?: string; on
     </div>
   )
 }
+
