@@ -1,10 +1,11 @@
 import { Link, NavLink } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, Calculator, ImagePlus, LayoutDashboard, Loader2, Plus, Save } from 'lucide-react'
 import { StockPreviewDialog } from '@/components/StockPreviewDialog'
 import { api, type WatchlistImportCandidate } from '@/lib/api'
 import { setUiPref } from '@/lib/uiPrefs'
+import { usePreferences } from '@/lib/useSharedQueries'
 
 type Holding = { symbol: string; name: string; sector?: string; quantity: number; cost: number; price?: number; pct?: number; profit?: number; profit_pct?: number; holding_source?: string | null; is_recorded_holding?: boolean }
 type ExternalRow = { symbol: string; name: string; last?: number | null; change_pct?: number | null; status?: string; as_of?: string | null }
@@ -46,9 +47,9 @@ function num(value: string | number | null | undefined) {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-function readLinkedBoards(): Record<string, BoardOption> {
+function parseLinkedBoards(value: unknown): Record<string, BoardOption> {
   try {
-    const raw = JSON.parse(window.localStorage.getItem('portfolio-terminal-linked-boards') || '{}')
+    const raw = typeof value === 'string' ? JSON.parse(value || '{}') : value
     if (!raw || typeof raw !== 'object') return {}
     return Object.fromEntries(Object.entries(raw).filter(([, value]) => {
       const item = value as Partial<BoardOption> | null
@@ -57,6 +58,10 @@ function readLinkedBoards(): Record<string, BoardOption> {
   } catch {
     return {}
   }
+}
+
+function readLinkedBoards(): Record<string, BoardOption> {
+  try { return parseLinkedBoards(window.localStorage.getItem('portfolio-terminal-linked-boards')) } catch { return {} }
 }
 
 function HoldingTools() {
@@ -181,6 +186,7 @@ function HoldingTools() {
 }
 
 function CompactHoldingsView() {
+  const preferences = usePreferences()
   const holdings = useQuery({
     queryKey: ['myagent-portfolio-compact-holdings'],
     queryFn: () => readJson<{ items: Holding[] }>('/quant/api/myagent/quant/holdings'),
@@ -198,6 +204,10 @@ function CompactHoldingsView() {
   const [boardQuery, setBoardQuery] = useState('')
   const [boardSearch, setBoardSearch] = useState('')
   const selectedBoard = impactTarget ? linkedBoards[impactTarget.symbol] : undefined
+  useEffect(() => {
+    const remote = preferences.data?.ui_prefs?.portfolio_terminal_linked_boards
+    if (remote != null) setLinkedBoards(parseLinkedBoards(remote))
+  }, [preferences.data?.ui_prefs?.portfolio_terminal_linked_boards])
   const boardCatalog = useQuery({
     queryKey: ['myagent-portfolio-board-search', boardSearch],
     queryFn: () => readJson<{ items?: BoardOption[]; source?: string }>(`/quant/api/myagent/fund-flow/sectors?q=${encodeURIComponent(boardSearch)}&limit=20`),
