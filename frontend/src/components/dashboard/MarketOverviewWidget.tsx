@@ -125,6 +125,35 @@ export function MarketOverviewWidget({ data, tradeDate }: { data: OverviewMarket
     { label: '阿姆斯 / TRIN', value: armsLabel(data.arms?.value), sub: data.arms?.status === 'ok' ? (Number(data.arms.value) >= 1 ? '量能偏向下跌' : '量能偏向上涨') : '缺少真实上涨/下跌成交量', cls: data.arms?.value == null ? 'text-muted' : Number(data.arms.value) >= 1 ? 'text-bear' : 'text-bull' },
   ], [data, hasMarketSnapshot, state.label, state.detail, state.cls])
 
+  const forecastVersions = useMemo(() => [
+    {
+      key: 'model',
+      label: '量化模型',
+      version: 'MarketFlow v1',
+      status: volume.data?.status === 'ok' ? '已计算' : volume.isLoading ? '读取中' : '不可用',
+      detail: volume.data?.status === 'ok'
+        ? `全天 ${forecastText(volume.data.forecast_amount)} · 区间 ${forecastText(volume.data.forecast_low)}–${forecastText(volume.data.forecast_high)}`
+        : (volume.data?.reason ?? '需要真实分钟成交额和历史同期样本'),
+      cls: volume.data?.status === 'ok' ? 'text-accent' : 'text-warning',
+    },
+    {
+      key: 'ai',
+      label: '本地 AI',
+      version: 'DeepSeek / 千问',
+      status: recentAI ? '已有分析' : generating ? '生成中' : '待生成',
+      detail: recentAI ? '已结合当前指数、广度、量能和外围背景' : '点击“生成本地AI预测”后才会产生判断',
+      cls: recentAI ? 'text-bull' : 'text-muted',
+    },
+    {
+      key: 'public',
+      label: '公共数据',
+      version: '行情事实层',
+      status: hasMarketSnapshot ? '已接入' : '不可用',
+      detail: `${sourceText} · 只展示事实数据，不把公共观点当成模型预测`,
+      cls: hasMarketSnapshot ? 'text-foreground' : 'text-warning',
+    },
+  ], [volume.data, volume.isLoading, recentAI, generating, hasMarketSnapshot, sourceText])
+
   const runAI = () => {
     if (generating) return
     const externalText = externalMarket.data?.rows?.length
@@ -250,6 +279,16 @@ export function MarketOverviewWidget({ data, tradeDate }: { data: OverviewMarket
             {marketStats.map(item => <div key={item.label} className="rounded border border-border bg-elevated/45 p-2"><div className="text-[10px] text-muted">{item.label}</div><div className={cn('mt-0.5 font-mono text-sm font-semibold', item.cls)}>{item.value}</div><div className="text-[9px] text-secondary">{item.sub}</div></div>)}
           </div>
           <div className="rounded border border-border bg-elevated/35 p-2">
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-1"><b className="text-xs">预测版本与依据</b><span className="text-[9px] text-muted">同一时点并列，不互相覆盖</span></div>
+            <div className="grid gap-1 sm:grid-cols-3">
+              {forecastVersions.map(item => <button key={item.key} type="button" onClick={() => setForecastTab(item.key as 'model' | 'ai' | 'public')} className={cn('rounded border p-1.5 text-left transition-colors', forecastTab === item.key ? 'border-accent/70 bg-accent/10' : 'border-border bg-base/40 hover:border-accent/40')}>
+                <div className="flex items-center justify-between gap-1"><span className="text-[10px] font-medium">{item.label}</span><span className={cn('text-[9px]', item.cls)}>{item.status}</span></div>
+                <div className="mt-0.5 text-[10px] text-secondary">{item.version}</div>
+                <div className="mt-0.5 line-clamp-2 text-[9px] text-muted">{item.detail}</div>
+              </button>)}
+            </div>
+          </div>
+          <div className="rounded border border-border bg-elevated/35 p-2">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-1"><b className="text-xs">预测中心</b><span className="text-[9px] text-muted">三种口径分开显示 · 预测时段：当前时点 → 当日收盘</span></div>
             <div className="mb-2 grid grid-cols-3 gap-1">
               {([['model', '量化模型', BarChart3], ['ai', '本地AI', Bot], ['public', '公共平台', Globe2] ] as const).map(([key, label, Icon]) => <button key={key} type="button" onClick={() => setForecastTab(key)} className={cn('inline-flex items-center justify-center gap-1 rounded border px-1.5 py-1 text-[10px]', forecastTab === key ? 'border-accent bg-accent/10 text-accent' : 'border-border text-muted')}><Icon className="h-3 w-3" />{label}</button>)}
@@ -293,4 +332,5 @@ export function MarketOverviewWidget({ data, tradeDate }: { data: OverviewMarket
     </section>
   )
 }
+
 
