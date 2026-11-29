@@ -5,7 +5,7 @@ function codeOnly(value) { return String(value || '').replace(/\D/g, '').slice(0
 Page({
   data: {
     items: [], source: '', error: '', busy: false, ocrBusy: false, candidates: [],
-    code: '', name: '', quantity: '', cost: '', selected: '',
+    code: '', name: '', quantity: '', cost: '', selected: '', holdingSource: 'manual',
   },
   onShow() { this.onHide(); this.load(); this.refreshTimer = setInterval(() => this.load(), 30000) },
   onHide() { if (this.refreshTimer) { clearInterval(this.refreshTimer); this.refreshTimer = null } },
@@ -15,11 +15,11 @@ Page({
       .then(data => this.setData({ items: (data.items || []).filter(item => item.is_recorded_holding === true || item.holding_source), source: data.source || '来源未标注' }))
       .catch(error => this.setData({ error: error.message || '持仓暂不可用' }))
   },
-  onFieldInput(event) { this.setData({ [event.currentTarget.dataset.field]: event.detail.value }) },
+  onFieldInput(event) { this.setData({ [event.currentTarget.dataset.field]: event.detail.value, holdingSource: 'manual' }) },
   chooseCandidate(event) {
     const item = this.data.candidates[event.currentTarget.dataset.index]
     if (!item) return
-    this.setData({ selected: item.symbol || item.code, code: codeOnly(item.symbol || item.code), name: item.name || '' })
+    this.setData({ selected: item.symbol || item.code, code: codeOnly(item.symbol || item.code), name: item.name || '', holdingSource: 'screenshot' })
   },
   chooseScreenshot() {
     if (this.data.ocrBusy) return
@@ -43,8 +43,8 @@ Page({
       return this.setData({ error: '请确认六位代码、名称、数量和成本价；识别结果也必须人工确认。' })
     }
     this.setData({ busy: true, error: '' })
-    request(`/quant/holdings/${code}`, { method: 'PUT', data: { symbol: code, name: this.data.name.trim(), quantity, cost, source: 'manual' } })
-      .then(() => { wx.showToast({ title: '已保存' }); this.setData({ busy: false, code: '', name: '', quantity: '', cost: '', candidates: [], selected: '' }); this.load() })
+    request(`/quant/holdings/${code}`, { method: 'PUT', data: { symbol: code, name: this.data.name.trim(), quantity, cost, source: this.data.holdingSource || 'manual' } })
+      .then(() => { wx.showToast({ title: '已保存' }); this.setData({ busy: false, code: '', name: '', quantity: '', cost: '', candidates: [], selected: '', holdingSource: 'manual' }); this.load() })
       .catch(error => this.setData({ busy: false, error: error.message || '保存失败' }))
   },
 })
