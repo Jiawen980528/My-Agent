@@ -360,7 +360,7 @@ export function minSizeOf(t: WidgetType): { w: number; h: number } {
  * 导致「恢复默认」的 JSON 等值判断永不成立、每次都落 blob 而非 null。 */
 export const DEFAULT_LAYOUT: DashboardItem[] = [
   { i: 'indices', t: 'indices', x: 0, y: 0, w: 12, h: 2 },
-  { i: 'kpi', t: 'kpi', x: 0, y: 2, w: 12, h: 2 },
-  { i: 'market-overview', t: 'market-overview', x: 0, y: 4, w: 8, h: 18 },
-  { i: 'holdings', t: 'holdings', x: 8, y: 4, w: 4, h: 10 },
+  { i: 'market-overview', t: 'market-overview', x: 0, y: 2, w: 9, h: 18 },
+  { i: 'holdings', t: 'holdings', x: 9, y: 2, w: 3, h: 10 },
+  { i: 'kpi', t: 'kpi', x: 0, y: 20, w: 12, h: 2 },
 ]
