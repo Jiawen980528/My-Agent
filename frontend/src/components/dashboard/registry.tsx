@@ -218,10 +218,10 @@ function AuctionBenchmarkWidget({ ctx }: { ctx: WidgetCtx }) {
   const benchmarkVersions = useMemo(() => {
     const build = (key: 'auction_pct' | 'day0_pct' | 'd1_pct', label: string, suffix: string) => {
       const values = items.map(item => Number(item[key])).filter(Number.isFinite)
-      if (!values.length) return { label, value: '—', detail: `暂无${suffix}复盘样本`, cls: 'text-muted' }
+      if (!values.length) return { label, value: '—', average: null as number | null, detail: `暂无${suffix}复盘样本`, cls: 'text-muted' }
       const win = values.filter(value => value > 0).length / values.length * 100
       const avg = values.reduce((sum, value) => sum + value, 0) / values.length
-      return { label, value: `${avg >= 0 ? '+' : ''}${avg.toFixed(2)}%`, detail: `${values.length}个样本 · 正收益 ${win.toFixed(0)}%`, cls: avg >= 0 ? 'text-bull' : 'text-bear' }
+      return { label, value: `${avg >= 0 ? '+' : ''}${avg.toFixed(2)}%`, average: avg, detail: `${values.length}个样本 · 正收益 ${win.toFixed(0)}%`, cls: avg >= 0 ? 'text-bull' : 'text-bear' }
     }
     return [
       build('auction_pct', '竞价强度', '竞价涨幅'),
@@ -229,7 +229,9 @@ function AuctionBenchmarkWidget({ ctx }: { ctx: WidgetCtx }) {
       build('d1_pct', '次日收盘验证', '次日收益'),
     ]
   }, [items])
-  const strongestVersion = benchmarkVersions.find(item => item.value !== '—' && item.cls === 'text-bull')
+  const strongestVersion = benchmarkVersions
+    .filter(item => item.average != null)
+    .sort((a, b) => (b.average ?? -Infinity) - (a.average ?? -Infinity))[0]
   const volumeByDate = useMemo(() => {
     const out = new Map<string, number>()
     for (const series of Object.values(auctionVolume.data?.items ?? {})) for (const [ts, raw] of series) {
