@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 52028)
-Total output lines: 5692
-
 // 后端 API 客户端 — 全项目统一入口
 //
 // Dev: Vite 按启动脚本解析出的 BACKEND_HOST/BACKEND_PORT 代理 /api
@@ -3129,7 +3126,188 @@ export const api = {
   updateDailyBatchCompress: (enabled: boolean) =>
     request<Pick<Preferences, 'daily_batch_compress'>>('/api/settings/preferences/daily-batch-compress', {
       method: 'PUT',
-      body: JSON.stringify…2028 tokens truncated… (url: string) =>
+      body: JSON.stringify({ daily_batch_compress: enabled }),
+    }),
+  updateMinuteSync: (enabled: boolean, days: number, segmentDays?: number) =>
+    request<Preferences>('/api/settings/preferences/minute-sync', {
+      method: 'PUT',
+      body: JSON.stringify({
+        minute_sync_enabled: enabled,
+        minute_sync_days: days,
+        ...(segmentDays != null ? { minute_sync_segment_days: segmentDays } : {}),
+      }),
+    }),
+
+  /** 全量分钟 (盘中全市场分钟落盘) 服务状态 (按能力路由: TickFlow Expert 或声明 full_minute 的插件/自定义源) */
+  minuteRefreshStatus: () =>
+    request<{
+      available: boolean
+      enabled?: boolean
+      running?: boolean
+      /** 读侧 freshness: 本地分区正被服务持续写入 (前端据此切本地读/解除截断) */
+      healthy?: boolean
+      provider?: string
+      provider_effective?: string
+      repair_only?: boolean
+      interval_seconds?: number
+      capability_ok?: boolean
+      in_trading_hours?: boolean
+      gate_reason?: string | null
+      rounds?: number
+      last_round_at?: number | null
+      last_round_ms?: number | null
+      last_rows?: number
+      last_symbols?: number
+      last_requests?: number
+      next_round_at?: number | null
+      last_error?: string | null
+    }>('/api/settings/minute-refresh/status'),
+
+  /** 分钟数据缺口体检: 列出本地分区中分钟 K 不完整的 (标的, 交易日)。
+   *  只发现不补齐 — 超出上游历史窗口的缺口补不回来, 前端据此标注。 */
+  minuteGaps: (params?: { symbols?: string[]; dates?: string[]; limit?: number }) => {
+    const q = new URLSearchParams()
+    if (params?.symbols?.length) q.set('symbols', params.symbols.join(','))
+    if (params?.dates?.length) q.set('dates', params.dates.join(','))
+    if (params?.limit) q.set('limit', String(params.limit))
+    const qs = q.toString()
+    return request<{
+      status: string
+      scanned_dates: number
+      scanned_symbols: number
+      complete_dates: string[]
+      inactive_symbol_days?: number
+      gaps: MinuteGapRow[]
+      summary_by_date: { date: string; gap_symbols: number; missing_bars: number; expected_bars: number }[]
+      truncated: boolean
+      limit?: number
+    }>(`/api/kline/minute-gaps${qs ? `?${qs}` : ''}`)
+  },
+  updatePipelinePullTypes: (cfg: Partial<Pick<Preferences, 'pipeline_pull_a_share' | 'pipeline_pull_etf' | 'pipeline_pull_index'>>) =>
+    request<{
+      pipeline_pull_a_share: boolean
+      pipeline_pull_etf: boolean
+      pipeline_pull_index: boolean
+    }>('/api/settings/preferences/pipeline-pull-types', {
+      method: 'PUT',
+      body: JSON.stringify(cfg),
+    }),
+  updatePipelineRegimeEnabled: (enabled: boolean) =>
+    request<{ pipeline_regime_enabled: boolean }>('/api/settings/preferences/pipeline-regime-enabled', {
+      method: 'PUT',
+      body: JSON.stringify({ pipeline_regime_enabled: enabled }),
+    }),
+  updateRegimeBatchParams: (params: { batch_days?: number; warmup_days?: number }) =>
+    request<{ regime_batch_days: number; regime_warmup_days: number }>('/api/settings/preferences/regime-batch-params', {
+      method: 'PUT',
+      body: JSON.stringify(params),
+    }),
+  updatePipelineIndexSymbols: (symbols: string) =>
+    request<{ pipeline_index_symbols: string }>('/api/settings/preferences/pipeline-index-symbols', {
+      method: 'PUT',
+      body: JSON.stringify({ symbols }),
+    }),
+  updateRealtimeQuotes: (enabled: boolean) =>
+    request<{ realtime_quotes_enabled: boolean; realtime_allowed?: boolean; mode?: string; error?: string }>('/api/settings/preferences/realtime-quotes', {
+      method: 'PUT',
+      body: JSON.stringify({ realtime_quotes_enabled: enabled }),
+    }),
+  updateRealtimeQuoteScope: (cfg: Partial<Pick<Preferences, 'realtime_pull_stock' | 'realtime_pull_etf'>>) =>
+    request<Partial<Preferences>>('/api/settings/preferences/realtime-quote-scope', {
+      method: 'PUT',
+      body: JSON.stringify(cfg),
+    }),
+  updateWatchlistGroupsInNav: (enabled: boolean) =>
+    request<{ watchlist_groups_in_nav: boolean }>('/api/settings/preferences/watchlist-groups-in-nav', {
+      method: 'PUT',
+      body: JSON.stringify({ watchlist_groups_in_nav: enabled }),
+    }),
+  quoteStatus: () =>
+    request<{
+      enabled: boolean
+      running: boolean
+      paused?: boolean
+      mode?: 'none' | 'watchlist' | 'full_market'
+      realtime_allowed?: boolean
+      interval_s: number
+      symbol_count: number
+      watchlist_symbol_count?: number
+      index_symbol_count?: number
+      etf_symbol_count?: number
+      quote_age_ms: number | null
+      is_trading_hours: boolean
+      is_polling_window?: boolean
+      market_phase?: string
+      final_sync_done?: boolean
+      final_sync_failed?: string | null
+      last_fetch_ms: number | null
+    }>('/api/intraday/status'),
+  quoteInterval: () =>
+    request<{ interval: number; min_interval: number; max_interval: number }>(
+      '/api/settings/preferences/quote-interval',
+    ),
+  updateQuoteInterval: (interval: number) =>
+    request<{ interval: number; min_interval: number; max_interval: number }>(
+      '/api/settings/preferences/quote-interval',
+      { method: 'PUT', body: JSON.stringify({ interval }) },
+    ),
+  intradayRefresh: () => request<{ status: string }>('/api/intraday/refresh', { method: 'POST' }),
+  subscribeQuotes: (clientId: string, symbols: string[]) =>
+    request<{ lease_seconds: number }>(`/api/intraday/subscriptions/${encodeURIComponent(clientId)}`, {
+      method: 'PUT', body: JSON.stringify({ symbols }), quiet: true, timeoutMs: 10_000,
+    }),
+  unsubscribeQuotes: (clientId: string) =>
+    request<{ status: string }>(`/api/intraday/subscriptions/${encodeURIComponent(clientId)}`, {
+      method: 'DELETE', quiet: true, keepalive: true, timeoutMs: 10_000,
+    }),
+  indexQuotes: (symbols?: string[]) =>
+    request<{ rows: IndexQuote[]; count: number }>(
+      `/api/intraday/indices${symbols?.length ? `?symbols=${encodeURIComponent(symbols.join(','))}` : ''}`,
+    ),
+  updateRealtimeMonitorConfig: (cfg: {
+    sse_refresh_pages?: Record<string, boolean>
+    strategy_monitor_enabled?: boolean
+    strategy_monitor_ids?: string[]
+    screener_auto_run?: boolean
+    minute_intraday_refresh?: boolean
+    minute_intraday_refresh_interval?: number
+    monitor_ext_fields?: { concept: MonitorExtFieldItem | null; industry: MonitorExtFieldItem | null }
+  }) =>
+    request<{
+      sse_refresh_pages: Record<string, boolean>
+      strategy_monitor_enabled: boolean
+      strategy_monitor_ids: string[]
+      screener_auto_run: boolean
+      minute_intraday_refresh: boolean
+      minute_intraday_refresh_interval: number
+      monitor_ext_fields: { concept: MonitorExtFieldItem | null; industry: MonitorExtFieldItem | null }
+    }>('/api/settings/preferences/realtime-monitor', {
+      method: 'PUT',
+      body: JSON.stringify(cfg),
+    }),
+  updateSystemNotify: (enabled: boolean) =>
+    request<{ system_notify_enabled: boolean }>('/api/settings/preferences/system-notify', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    }),
+  /** AI 助手「动作工具免确认」开关 (默认关闭) */
+  updateAssistantAutoApprove: (enabled: boolean) =>
+    request<{ assistant_auto_approve_actions: boolean }>('/api/settings/preferences/assistant-auto-approve', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    }),
+  /** AI 助手「毛玻璃遮罩」开关 (默认开启) */
+  updateAssistantMask: (enabled: boolean) =>
+    request<{ assistant_mask_enabled: boolean }>('/api/settings/preferences/assistant-mask', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    }),
+  updateFeishuWebhook: (url: string, secret: string = '') =>
+    request<{ feishu_webhook_url: string; feishu_webhook_secret: string }>('/api/settings/preferences/feishu-webhook', {
+      method: 'PUT',
+      body: JSON.stringify({ url, secret }),
+    }),
+  updateWecomWebhook: (url: string) =>
     request<{ wecom_webhook_url: string }>('/api/settings/preferences/wecom-webhook', {
       method: 'PUT',
       body: JSON.stringify({ url }),
@@ -4932,7 +5110,7 @@ export const api = {
     request<{ fills: PaperFill[] }>(accUrl('/api/paper/trades', account)),
 
   paperNav: (account?: string) =>
-    request<{ nav: Array<{ date: string; cash: number; mv: number; nav: number }> }>(accUrl('/api/paper/nav', account)),
+    request<{ nav: Array<{ date: string; cash: number; mv: number; nav: number; benchmark_close?: number }> }>(accUrl('/api/paper/nav', account)),
 
   paperStats: (account?: string) =>
     request<PaperStats>(accUrl('/api/paper/stats', account)),
