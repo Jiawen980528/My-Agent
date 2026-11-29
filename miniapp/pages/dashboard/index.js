@@ -1,4 +1,4 @@
-const { request } = require('../../utils/api')
+const { request, requestCore } = require('../../utils/api')
 const app = getApp()
 Page({
   data: { token: '', status: '未验证', statusClass: 'muted', market: null, marketError: '', marketBars: [], marketCurveSource: '', marketCurveError: '', holdings: [], holdingsSource: '', holdingsError: '' },
@@ -28,7 +28,7 @@ Page({
       .catch(error => this.setData({ marketError: error.message || '市场情绪暂不可用' }))
   },
   loadMarketCurve() {
-    request('/kline/minute?symbol=000001.SH&live=1')
+    requestCore('/kline/minute?symbol=000001.SH&live=1')
       .then(data => {
         const bars = (data.rows || []).filter(row => Number.isFinite(Number(row.close))).slice(-240)
         this.setData({ marketBars: bars, marketCurveSource: data.source || '来源未标注', marketCurveError: bars.length ? '' : '当前没有可用的真实分钟数据' })
