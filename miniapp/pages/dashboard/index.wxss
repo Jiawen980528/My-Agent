@@ -2,6 +2,10 @@
 .holding-row { display: flex; justify-content: space-between; align-items: center; padding: 18rpx 0; border-top: 1rpx solid #2b3140; }
 .curve { margin-top: 18rpx; padding-top: 14rpx; border-top: 1rpx solid #2b3140; }
 .market-chart { display: block; width: 100%; height: 180rpx; margin-top: 8rpx; background: #11151d; border-radius: 8rpx; }
+.legend { display: flex; flex-wrap: wrap; gap: 18rpx; margin-top: 8rpx; font-size: 20rpx; }
+.legend-index { color: #f4f7fb; }
+.legend-leading { color: #f3b34c; }
 .holding-row:first-of-type { border-top: 0; }
 .right { text-align: right; }
 .block { display: block; margin-top: 4rpx; }
+
