@@ -427,6 +427,14 @@ def list_quant_executions(limit=2000, line_type=None, symbol=None):
             result.append(item)
         return result
 
+def find_quant_execution(*, line_type, symbol, side, decision_at, source):
+    with session() as c:
+        row = c.execute(
+            "SELECT * FROM quant_execution_records WHERE line_type=? AND symbol=? AND side=? AND decision_at=? AND source=? ORDER BY id DESC LIMIT 1",
+            (str(line_type), str(symbol), str(side), str(decision_at), str(source)[:80]),
+        ).fetchone()
+        return dict(row) if row else None
+
 def review_quant_execution(execution_id, outcome):
     with session() as c:
         cur = c.execute(
@@ -515,3 +523,4 @@ def list_quant_watch():
 
 def delete_quant_watch(symbol):
     with session() as c: return c.execute("DELETE FROM quant_watchlist WHERE symbol=?",(str(symbol),)).rowcount==1
+

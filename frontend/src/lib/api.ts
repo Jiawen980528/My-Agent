@@ -3829,6 +3829,8 @@ export const api = {
   quantExecutionSummary: () => request<{ items: Array<{ line_type: ExecutionLineType; reviewed: number; wins: number; losses: number; hit_rate: number | null; pnl: number }>; reviewed: number; wins: number; pnl: number }>('/api/myagent/quant/executions/summary'),
   quantExecutionReview: (id: number, outcome: { result: string; pnl?: string | null; note?: string }) =>
     request<{ ok: boolean; id: number; status: string }>(`/api/myagent/quant/executions/${id}/review`, { method: 'POST', body: JSON.stringify(outcome) }),
+  quantShadowSync: (payload: { symbol: string; side: ExecutionSide; quantity: number; decision_at: string; price?: string | null; prediction_id?: number | null; note?: string }) =>
+    request<{ ok: boolean; created: boolean; id: number; line_type: 'shadow' }>('/api/myagent/quant/shadow/sync', { method: 'POST', body: JSON.stringify(payload) }),
   quantShadowPreview: () => request<QuantShadowPreview>('/api/myagent/quant/shadow/preview'),
 
   // 概念涨幅轮动矩阵: 每列(日期)各自把所有概念按当天涨幅从高到低排序

@@ -80,6 +80,25 @@ def test_shadow_preview_uses_confirmed_holdings_without_writing_records(monkeypa
     assert db.list_quant_executions() == []
 
 
+def test_shadow_sync_is_idempotent_and_stays_on_shadow_line(monkeypatch, tmp_path):
+    _use_temp_db(monkeypatch, tmp_path)
+    request = main.QuantShadowSyncRequest(
+        symbol="159558.SZ", side="t_sell", quantity=100,
+        decision_at="2026-11-29T10:00:00+08:00", price="1.25",
+        note="严格上下文完整；仅影子模拟",
+    )
+
+    first = main.quant_shadow_sync(request)
+    second = main.quant_shadow_sync(request)
+
+    assert first["created"] is True
+    assert second["created"] is False
+    rows = db.list_quant_executions()
+    assert len(rows) == 1
+    assert rows[0]["line_type"] == "shadow"
+    assert rows[0]["source"] == "decision-guide-auto-shadow"
+
+
 def test_execution_review_summary_is_separated_by_data_line(monkeypatch, tmp_path):
     _use_temp_db(monkeypatch, tmp_path)
     shadow_id = db.save_quant_execution(
