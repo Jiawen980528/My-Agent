@@ -124,7 +124,32 @@ export function MarketNewsWidget() {
 }
 
 export function HoldingsWidget() {
-  const holdings = useQuery({ queryKey: ['myagent-quant-holdings'], queryFn: () => getJson<{ items: Holding[]; notice: string }>(`${API}/holdings`), refetchInterval: 30_000 })
+  const holdings = useQuery({
+    queryKey: ['myagent-quant-holdings'],
+    // 价格、涨跌和盈亏统一取 TickFlow 只读快照；/holdings 是旧的公开报价兼容接口。
+    queryFn: async () => {
+      const snapshot = await getJson<{
+        source?: string
+        items: Array<{
+          symbol: string; name: string; sector?: string; quantity?: number | null; cost?: number | null
+          price?: number | null; change_pct?: number | null; unrealized_pnl_estimate?: number | null
+          holding_source?: string | null; is_recorded_holding?: boolean
+          board?: { name?: string | null } | null
+        }>
+      }>(`${API}/portfolio/snapshot`)
+      const items: Holding[] = snapshot.items
+        .filter(item => item.is_recorded_holding === true || item.holding_source != null)
+        .map(item => ({
+          symbol: item.symbol, name: item.name, sector: item.sector || item.board?.name || '待绑定',
+          quantity: Number(item.quantity || 0), cost: Number(item.cost || 0),
+          price: item.price ?? undefined, pct: item.change_pct ?? undefined,
+          profit: item.unrealized_pnl_estimate ?? undefined,
+          profit_pct: item.cost && item.price ? (Number(item.price) / Number(item.cost) - 1) * 100 : undefined,
+        }))
+      return { items, notice: snapshot.source ? `行情来源：${snapshot.source}` : '行情来源未标注' }
+    },
+    refetchInterval: 30_000,
+  })
   const [preview, setPreview] = useState<{ symbol: string; name?: string } | null>(null)
   const [sort, setSort] = useState<'manual' | 'pctAsc' | 'pctDesc' | 'profitAsc' | 'profitDesc'>('manual')
 
@@ -157,7 +182,7 @@ export function HoldingsWidget() {
       <span className={`w-20 text-right ${Number(x.profit) >= 0 ? 'text-danger' : 'text-success'}`}>{x.price ? signed(x.profit) : '—'}<small className="block text-[10px]">{x.price ? `${signed(x.profit_pct)}%` : '暂无报价'}</small></span>
     </div>)}
     <StockPreviewDialog symbol={preview?.symbol ?? null} name={preview?.name} onClose={() => setPreview(null)} onNavigate={(symbol, name) => setPreview({ symbol, name })} />
-    <p className="mt-2 text-[10px] text-muted">持仓需手工录入；当前未连接券商账户。看板只做实时摘要，完整录入、截图识别和复盘请进入持仓终端。</p>
+    <p className="mt-2 text-[10px] text-muted">{holdings.data?.notice || '行情来源未标注'} · 持仓需手工录入；当前未连接券商账户。看板只做实时摘要，完整录入、截图识别和复盘请进入持仓终端。</p>
   </section>
 }
 
