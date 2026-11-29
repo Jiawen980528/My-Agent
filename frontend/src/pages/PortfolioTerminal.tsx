@@ -20,6 +20,12 @@ type HoldingBoardImpact = {
   last_market_time?: string | null
   market_date?: string | null
   status?: string
+  market?: { status?: 'ok' | 'unavailable'; score?: number | null; label?: string | null; up?: number; down?: number; flat?: number; limit_up?: number; limit_down?: number; source?: string | null; generated_at?: string | null; reason?: string | null; notice?: string | null }
+  members?: Array<{ symbol?: string; name?: string; price?: number | null; pct?: number | null; turnover?: number | null; volume_ratio?: number | null }>
+  members_status?: string
+  members_source?: string | null
+  leaders?: Array<{ symbol?: string; name?: string; price?: number | null; pct?: number | null; turnover?: number | null; volume_ratio?: number | null }>
+  limit?: { status?: 'ok' | 'unavailable'; limit_up?: number | null; broken?: number | null; seal_rate?: number | null; reason?: string | null }
 }
 type BoardOption = { code: string; name: string; pct?: number | null }
 type BoardImpactSummary = { label: '偏利好' | '观望' | '风险偏高'; tone: 'bull' | 'warning' | 'bear'; reasons: string[] }
@@ -72,15 +78,20 @@ function summarizeBoardImpact(data: HoldingBoardImpact | undefined): BoardImpact
   const boardPct = Number.isFinite(first) && first > 0 && Number.isFinite(last) ? (last / first - 1) * 100 : null
   const latestFlow = data?.flow?.at(-1)
   const mainFlow = latestFlow?.main_yi == null ? null : Number(latestFlow.main_yi)
+  const marketScore = data?.market?.status === 'ok' && data.market.score != null ? Number(data.market.score) : null
   const reasons: string[] = []
   if (boardPct == null) reasons.push('板块涨跌缺少可核验曲线')
   else reasons.push(`板块区间 ${boardPct >= 0 ? '+' : ''}${boardPct.toFixed(2)}%`)
   if (data?.flow_status === 'ok' && mainFlow != null && Number.isFinite(mainFlow)) reasons.push(`主力最新 ${mainFlow >= 0 ? '+' : ''}${mainFlow.toFixed(3)} 亿`)
   else reasons.push('真实资金流暂不可用，未用涨跌替代')
-  reasons.push('龙头、炸板、封板率需从市场监控页单独核验')
-  reasons.push('指数环境未在本次板块接口返回，不能据此单独生成交易结论')
-  if (boardPct != null && boardPct >= 0.5 && (mainFlow == null || mainFlow >= 0)) return { label: '偏利好', tone: 'bull', reasons }
-  if (boardPct != null && boardPct <= -0.5 || mainFlow != null && mainFlow < 0) return { label: '风险偏高', tone: 'bear', reasons }
+  if (marketScore != null) reasons.push(`市场情绪 ${data?.market?.label || '—'} ${marketScore} · 涨跌 ${data?.market?.up ?? '—'}/${data?.market?.down ?? '—'}`)
+  else reasons.push(`市场情绪暂不可用${data?.market?.reason ? `：${data.market.reason}` : ''}`)
+  const leader = data?.leaders?.[0]
+  if (leader?.name) reasons.push(`板块龙头 ${leader.name} ${leader.pct == null ? '—' : `${Number(leader.pct) >= 0 ? '+' : ''}${Number(leader.pct).toFixed(2)}%`}`)
+  else reasons.push('板块龙头排名暂不可用')
+  reasons.push(data?.limit?.status === 'ok' ? `板块涨停 ${data.limit.limit_up ?? 0} · 炸板 ${data.limit.broken ?? 0}` : `封板/炸板未接入：${data?.limit?.reason || '未返回真实字段'}`)
+  if (boardPct != null && boardPct >= 0.5 && (mainFlow == null || mainFlow >= 0) && (marketScore == null || marketScore >= 45)) return { label: '偏利好', tone: 'bull', reasons }
+  if (boardPct != null && boardPct <= -0.5 || mainFlow != null && mainFlow < 0 || marketScore != null && marketScore < 35) return { label: '风险偏高', tone: 'bear', reasons }
   return { label: '观望', tone: 'warning', reasons }
 }
 
@@ -303,13 +314,17 @@ function CompactHoldingsView() {
       {boardImpact.error && <p className="mt-2 text-danger">板块数据读取失败：{(boardImpact.error as Error).message}</p>}
       {!boardImpact.isLoading && !boardImpact.error && boardImpact.data && <>
         {(() => { const summary = summarizeBoardImpact(boardImpact.data); return <div className="mt-2 rounded border border-border bg-base/60 p-2"><div className="flex flex-wrap items-center gap-2"><b>持仓影响</b><span className={`rounded px-2 py-0.5 ${summary.tone === 'bull' ? 'bg-bull/15 text-bull' : summary.tone === 'bear' ? 'bg-bear/15 text-bear' : 'bg-warning/15 text-warning'}`}>{summary.label}</span><span className="text-[10px] text-muted">仅研究提醒，不自动下单</span></div><div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-secondary">{summary.reasons.map(reason => <span key={reason}>· {reason}</span>)}</div></div> })()}
-        <div className="mt-2 grid gap-1.5 sm:grid-cols-4">
+        <div className="mt-2 grid gap-1.5 sm:grid-cols-6">
           <span className="rounded bg-base/60 px-2 py-1.5">板块 <b>{boardImpact.data.board?.name || '未绑定'}</b><small className="ml-1 text-muted">{boardImpact.data.board?.code || ''}</small></span>
           <span className="rounded bg-base/60 px-2 py-1.5">最新板块价 <b>{boardImpact.data.rows?.at(-1)?.close == null ? '—' : Number(boardImpact.data.rows.at(-1)?.close).toFixed(3)}</b></span>
           <span className="rounded bg-base/60 px-2 py-1.5">资金状态 <b>{boardImpact.data.flow_status === 'ok' ? '可用' : '不可用'}</b></span>
+          <span className="rounded bg-base/60 px-2 py-1.5">市场情绪 <b>{boardImpact.data.market?.status === 'ok' ? `${boardImpact.data.market.label || '—'} ${boardImpact.data.market.score ?? '—'}` : '不可用'}</b></span>
+          <span className="rounded bg-base/60 px-2 py-1.5">板块龙头 <b>{boardImpact.data.leaders?.[0]?.name || '—'}</b><small className="ml-1 text-muted">{boardImpact.data.leaders?.[0]?.pct == null ? '' : `${Number(boardImpact.data.leaders[0].pct) >= 0 ? '+' : ''}${Number(boardImpact.data.leaders[0].pct).toFixed(2)}%`}</small></span>
+          <span className="rounded bg-base/60 px-2 py-1.5">封板/炸板 <b>{boardImpact.data.limit?.status === 'ok' ? `${boardImpact.data.limit.limit_up ?? 0}/${boardImpact.data.limit.broken ?? 0}` : '未接入'}</b></span>
           <span className="rounded bg-base/60 px-2 py-1.5">数据时间 <b>{boardImpact.data.last_market_time || boardImpact.data.market_date || '—'}</b></span>
         </div>
         <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted"><span>来源：{boardImpact.data.source || '未标注'}</span><span>提供方：{boardImpact.data.provider || '未标注'}</span><span>{boardImpact.data.flow_status === 'ok' && boardImpact.data.flow?.length ? `主力最新 ${Number(boardImpact.data.flow.at(-1)?.main_yi || 0).toFixed(3)}亿 · 特大单 ${Number(boardImpact.data.flow.at(-1)?.super_yi || 0).toFixed(3)}亿` : '资金流无可用真实数据，未用涨跌替代'}</span></div>
+        {!!boardImpact.data.members?.length && <div className="mt-2 overflow-x-auto rounded border border-border/70 bg-base/40"><div className="border-b border-border/60 px-2 py-1 text-[10px] text-muted">板块成分股实时快照 · {boardImpact.data.members_source || '来源未标注'} · 龙头按涨幅/换手排序</div><table className="w-full min-w-[560px] text-[10px]"><thead className="text-muted"><tr><th className="px-2 py-1 text-left font-normal">股票</th><th className="px-2 py-1 text-right font-normal">现价</th><th className="px-2 py-1 text-right font-normal">涨跌</th><th className="px-2 py-1 text-right font-normal">换手</th><th className="px-2 py-1 text-right font-normal">量比</th></tr></thead><tbody>{boardImpact.data.members.slice(0, 8).map(item => <tr key={item.symbol} className="border-t border-border/50"><td className="px-2 py-1"><b>{item.name || '—'}</b><span className="ml-1 font-mono text-muted">{item.symbol || ''}</span></td><td className="px-2 py-1 text-right font-mono">{item.price == null ? '—' : Number(item.price).toFixed(2)}</td><td className={`px-2 py-1 text-right font-mono ${Number(item.pct) >= 0 ? 'text-bull' : 'text-bear'}`}>{item.pct == null ? '—' : `${Number(item.pct) >= 0 ? '+' : ''}${Number(item.pct).toFixed(2)}%`}</td><td className="px-2 py-1 text-right font-mono">{item.turnover == null ? '—' : `${Number(item.turnover).toFixed(2)}%`}</td><td className="px-2 py-1 text-right font-mono">{item.volume_ratio == null ? '—' : Number(item.volume_ratio).toFixed(2)}</td></tr>)}</tbody></table></div>}
       </>}
     </section>}
     {rows.length > 0 && <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[860px] text-xs"><thead className="border-y border-border text-[10px] text-muted"><tr><th className="px-2 py-2 text-left font-normal">个股</th><th className="px-2 py-2 text-left font-normal">关联板块</th><th className="px-2 py-2 text-right font-normal">数量</th><th className="px-2 py-2 text-right font-normal">成本</th><th className="px-2 py-2 text-right font-normal">现价 / 回本</th><th className="px-2 py-2 text-right font-normal">涨跌</th><th className="px-2 py-2 text-right font-normal">浮盈亏</th><th className="px-2 py-2 text-left font-normal">提醒</th></tr></thead><tbody>{rows.map(row => { const pct = num(row.pct); const profit = num(row.profit); const price = num(row.price); const recoveryPct = price != null && price > 0 && row.cost > 0 ? Math.max(0, (row.cost / price - 1) * 100) : null; const source = row.holding_source === 'screenshot' ? '截图确认' : row.holding_source === 'manual' ? '手工录入' : '来源待确认'; const alert = pct == null ? '等待行情' : pct <= -3 ? '弱势·等待确认' : pct >= 3 ? '冲高·不追' : '观察'; return <tr key={row.symbol} className="border-b border-border/60 hover:bg-elevated/40"><td className="px-2 py-2"><button type="button" onClick={() => { setPreview({ symbol: row.symbol, name: row.name }); setImpactTarget({ symbol: row.symbol, name: row.name }) }} className="text-left hover:text-accent"><b>{row.name}</b><span className="ml-2 font-mono text-[10px] text-muted">{row.symbol}</span><span className="ml-2 text-[10px] text-accent">查看行情</span><span className="ml-2 text-[10px] text-muted">· {source}</span></button></td><td className="px-2 py-2 text-left text-secondary">{row.sector || '待绑定'}</td><td className="px-2 py-2 text-right font-mono">{row.quantity.toLocaleString()}</td><td className="px-2 py-2 text-right font-mono">{row.cost.toFixed(3)}</td><td className="px-2 py-2 text-right font-mono"><span className="block">{price == null ? '—' : price.toFixed(3)}</span><small className="block text-[10px] text-muted">{recoveryPct == null ? '回本 —' : `回本还需 +${recoveryPct.toFixed(2)}%`}</small></td><td className={`px-2 py-2 text-right font-mono ${pct != null && pct >= 0 ? 'text-bull' : 'text-bear'}`}>{pct == null ? '—' : `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`}</td><td className={`px-2 py-2 text-right font-mono ${profit != null && profit >= 0 ? 'text-bull' : 'text-bear'}`}>{profit == null ? '—' : `${profit >= 0 ? '+' : ''}${profit.toFixed(2)}`}</td><td className="px-2 py-2 text-[11px] text-secondary">{alert}</td></tr> })}</tbody></table></div>}
