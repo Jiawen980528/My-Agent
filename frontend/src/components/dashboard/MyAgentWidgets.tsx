@@ -138,7 +138,7 @@ export function HoldingsWidget() {
         }>
       }>(`${API}/portfolio/snapshot`)
       const items: Holding[] = snapshot.items
-        .filter(item => item.is_recorded_holding === true || item.holding_source != null)
+        .filter(item => item.is_recorded_holding === true)
         .map(item => ({
           symbol: item.symbol, name: item.name, sector: item.sector || item.board?.name || '待绑定',
           quantity: Number(item.quantity || 0), cost: Number(item.cost || 0),
@@ -192,7 +192,7 @@ export function RecommendationWidget() {
     queryFn: async () => {
       const snapshot = await getJson<{ items: Array<{ symbol: string; name: string; holding_source?: string | null; is_recorded_holding?: boolean }> }>(`${API}/portfolio/snapshot`)
       return { items: snapshot.items
-        .filter(item => item.is_recorded_holding === true || item.holding_source != null)
+        .filter(item => item.is_recorded_holding === true)
         .map(item => ({ symbol: item.symbol, name: item.name, sector: '待绑定', quantity: 0, cost: 0 } satisfies Holding)) }
     },
     refetchInterval: 30_000,
@@ -282,7 +282,7 @@ export function SectorWatchWidget() {
     queryFn: async () => {
       const snapshot = await getJson<{ items: Array<{ symbol: string; name: string; sector?: string; holding_source?: string | null; is_recorded_holding?: boolean; board?: { name?: string | null } | null }> }>(`${API}/portfolio/snapshot`)
       return { items: snapshot.items
-        .filter(item => item.is_recorded_holding === true || item.holding_source != null)
+        .filter(item => item.is_recorded_holding === true)
         .map(item => ({ symbol: item.symbol, name: item.name, sector: item.sector || item.board?.name || '待绑定', quantity: 0, cost: 0 } satisfies Holding)) }
     },
     refetchInterval: 30_000,
