@@ -389,6 +389,15 @@ def test_round_trips_fifo_stats(tmp_path):
     assert rounds[1]["qty"] == 50
     st = paper.stats(tmp_path)
     assert st["rounds"] == 2 and st["win_rate"] == 100.0
+    assert st["attribution"] == [{
+        "symbol": SYM,
+        "rounds": 2,
+        "wins": 2,
+        "losses": 0,
+        "win_rate": 100.0,
+        "realized_pnl": pytest.approx(round(sum(item["pnl"] for item in rounds), 2)),
+        "profit_loss_ratio": None,
+    }]
 
 
 # ── 自动跟单 (V2) ───────────────────────────────────────
@@ -694,3 +703,4 @@ def test_limit_pct_star_689():
     # 科创板 689 号段 (存托凭证, 如 689009.SH 九号公司) 为 ±20%,
     # 与 price_limits.board_limit_pct 一致
     assert paper.limit_pct("689009.SH", "stock") == 0.20
+
