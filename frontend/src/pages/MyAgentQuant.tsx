@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 
 const API = '/quant/api/myagent/quant'
 type Scan = { id: number; model_name: string; match_count: number; generated_at: string; criteria: Record<string, unknown> }
-type Holding = { symbol: string; name: string; sector: string; quantity: number; cost: number; price?: number; profit?: number; profit_pct?: number }
+type Holding = { symbol: string; name: string; sector: string; quantity: number; cost: number; price?: number; profit?: number; profit_pct?: number; holding_source?: string | null; is_recorded_holding?: boolean; board?: { name?: string | null } | null }
 type Sector = { sector: string; theme: string; anchors: string[]; watch: string[] }
 type TickflowStatus = { connected?: boolean; source?: string; message?: string }
 type AIStatus = { api_key_configured?: boolean; model?: string }
@@ -30,7 +30,7 @@ export function MyAgentQuant() {
   useEffect(() => {
     setError(''); setBusy(true)
     const work = tab === 'history' ? get<{items: Scan[]}>('/history').then(d => setHistory(d.items))
-      : tab === 'holdings' ? get<{items: Holding[]}>('/holdings').then(d => setHoldings(d.items))
+      : tab === 'holdings' ? get<{items: Holding[]}>('/portfolio/snapshot').then(d => setHoldings(d.items.filter(item => item.is_recorded_holding === true || item.holding_source != null).map(item => ({ ...item, sector: item.sector || item.board?.name || '待绑定' }))))
       : tab === 'sectors' ? get<{items: Sector[]}>('/sectors').then(d => setSectors(d.items))
       : Promise.resolve()
     work.catch(e => setError(e.message)).finally(() => setBusy(false))
