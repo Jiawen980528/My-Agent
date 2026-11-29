@@ -89,6 +89,71 @@ function EmotionRadarCard({ ctx }: { ctx: WidgetCtx }) {
   )
 }
 
+/** 首屏市场驾驶舱：把用户最先要判断的“市场/情绪/竞价/版本”放在同一张卡内。
+ * 这里只消费已有真实快照和竞价接口；没有数据时明确显示不可用，不用 0 替代。 */
+function MarketCockpitWidget({ ctx }: { ctx: WidgetCtx }) {
+  const auction = useQuery({
+    queryKey: ['dashboard-cockpit-auction', ctx.data.as_of ?? 'latest'],
+    queryFn: () => api.auctionBenchmark(ctx.data.as_of ?? undefined),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  })
+  const avg = Number(ctx.data.breadth.avg_pct)
+  const direction = ctx.data.breadth.total <= 0 ? '等待真实快照'
+    : avg >= 0.5 && ctx.data.breadth.up > ctx.data.breadth.down * 1.5 ? '偏强 · 反弹观察'
+      : avg <= -0.5 && ctx.data.breadth.down > ctx.data.breadth.up * 1.2 ? '偏弱 · 防守优先'
+        : '震荡 · 等待确认'
+  const directionCls = direction.includes('强') ? 'text-bull' : direction.includes('弱') ? 'text-bear' : 'text-warning'
+  const auctionItems = (auction.data?.items ?? []).filter(item => Number.isFinite(Number(item.auction_pct)))
+  const avgAuction = auctionItems.length ? auctionItems.reduce((sum, item) => sum + Number(item.auction_pct), 0) / auctionItems.length : null
+  const day0Values = auctionItems.map(item => Number(item.day0_pct)).filter(Number.isFinite)
+  const d1Values = auctionItems.map(item => Number(item.d1_pct)).filter(Number.isFinite)
+  const strongest = [
+    { label: '竞价强度', values: auctionItems.map(item => Number(item.auction_pct)) },
+    { label: '当日收盘', values: day0Values },
+    { label: '次日收盘', values: d1Values },
+  ].map(item => ({ ...item, avg: item.values.length ? item.values.reduce((s, v) => s + v, 0) / item.values.length : null }))
+    .filter(item => item.avg != null)
+    .sort((a, b) => (b.avg ?? -Infinity) - (a.avg ?? -Infinity))[0]
+  const sectors = [...ctx.data.industry_rank.leading, ...ctx.data.concept_rank.leading]
+    .filter((item, index, rows) => rows.findIndex(row => row.name === item.name) === index)
+    .sort((a, b) => b.avg_pct - a.avg_pct).slice(0, 4)
+  return sectionCard(
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5"><Sparkles className="h-4 w-4 text-accent" /><div><h2 className="text-sm font-semibold">市场驾驶舱</h2><p className="text-[10px] text-muted">先判断市场环境，再看竞价和板块；个股详情点击右侧我的个股</p></div></div>
+        <span className="text-[10px] text-muted">{ctx.data.as_of ?? '最新交易日'} · {ctx.data.quote_status?.is_trading_hours ? '交易中' : '非交易时段'}</span>
+      </div>
+      <div className="grid min-h-0 flex-1 gap-2 lg:grid-cols-[220px_minmax(260px,1fr)_minmax(280px,1.2fr)]">
+        <div className="rounded border border-accent/30 bg-accent/5 p-1.5"><div className="mb-0.5 flex items-center justify-between"><b className="text-xs">情绪雷达</b><span className={cn('font-mono text-xs font-semibold', directionCls)}>{ctx.data.emotion.score}</span></div><EmotionRadar radar={ctx.data.radar} score={ctx.data.emotion.score} /></div>
+        <div className="space-y-1.5 rounded border border-border bg-elevated/30 p-2">
+          <div className="flex items-center justify-between"><b className="text-xs">当前市场判断</b><span className={cn('text-xs font-semibold', directionCls)}>{direction}</span></div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <MiniMetric label="上涨 / 下跌" value={ctx.data.breadth.total ? `${ctx.data.breadth.up} / ${ctx.data.breadth.down}` : '不可用'} cls={ctx.data.breadth.up >= ctx.data.breadth.down ? 'text-bull' : 'text-bear'} />
+            <MiniMetric label="涨停 / 跌停" value={ctx.data.breadth.total ? `${ctx.data.limit.limit_up} / ${ctx.data.limit.limit_down}` : '不可用'} cls="text-foreground" />
+            <MiniMetric label="市场成交额" value={ctx.data.amount.total ? fmtBigNum(ctx.data.amount.total) : '不可用'} cls="text-accent" />
+            <MiniMetric label="阿姆斯/TRIN" value={ctx.data.arms?.value == null ? '不可用' : ctx.data.arms.value.toFixed(2)} cls={ctx.data.arms?.value != null && ctx.data.arms.value >= 1 ? 'text-bear' : 'text-bull'} />
+          </div>
+          <div className="rounded bg-base/60 p-1.5 text-[10px] text-secondary">AI指引：{direction.includes('弱') ? '不把盘中反抽当反转，等待指数站回关键均线和广度改善。' : direction.includes('强') ? '关注量能是否同步放大，靠近压力位不盲目追高。' : '保持等待，观察支撑/压力、量能和板块同步性。'}</div>
+          <Link to="/review" className="inline-flex items-center gap-1 text-[10px] text-accent hover:underline">查看完整AI分析与历史复盘 <ArrowUpRight className="h-3 w-3" /></Link>
+        </div>
+        <div className="space-y-1.5 rounded border border-border bg-elevated/30 p-2">
+          <div className="flex items-center justify-between"><b className="text-xs">预测版本与集合竞价</b><span className="text-[9px] text-muted">同一时点独立记录</span></div>
+          <div className="grid grid-cols-3 gap-1">
+            <span className="rounded bg-base/60 p-1 text-[9px]">量化模型<br /><b className="text-accent">全天量能</b><br /><span className="text-muted">历史同期比例</span></span>
+            <span className="rounded bg-base/60 p-1 text-[9px]">本地AI<br /><b className="text-accent">DeepSeek/千问</b><br /><span className="text-muted">当前快照+外围</span></span>
+            <span className="rounded bg-base/60 p-1 text-[9px]">公共事实<br /><b className="text-accent">行情/板块</b><br /><span className="text-muted">不冒充预测</span></span>
+          </div>
+          <div className="flex items-center justify-between text-[10px]"><span>竞价样本均值</span><b className={cn('font-mono', avgAuction == null ? 'text-muted' : avgAuction >= 0 ? 'text-bull' : 'text-bear')}>{avgAuction == null ? '不可用' : `${avgAuction >= 0 ? '+' : ''}${avgAuction.toFixed(2)}%`}</b></div>
+          <div className="flex items-center justify-between text-[10px]"><span>历史验证最强版本</span><b className={strongest ? 'text-bull' : 'text-muted'}>{strongest ? `${strongest.label} ${strongest.avg! >= 0 ? '+' : ''}${strongest.avg!.toFixed(2)}%` : '样本不足'}</b></div>
+          <div className="border-t border-border/60 pt-1 text-[10px]"><div className="mb-0.5 flex items-center justify-between"><b>当前强势板块</b><span className="text-muted">实时聚合</span></div>{sectors.length ? sectors.map(item => <div key={item.name} className="flex items-center justify-between gap-2 py-0.5"><span className="truncate">{item.name} <span className="text-muted">{item.count}只</span></span><span className={cn('shrink-0 font-mono', item.avg_pct >= 0 ? 'text-bull' : 'text-bear')}>{item.avg_pct >= 0 ? '+' : ''}{item.avg_pct.toFixed(2)}%</span></div>) : <span className="text-muted">板块数据暂不可用</span>}</div>
+          <div className="text-[9px] text-muted">竞价接口：{auction.data?.state === 'ok' ? '已接入真实历史样本' : auction.isLoading ? '读取中…' : '暂无真实样本'}；点击下方竞价卡查看个股。</div>
+        </div>
+      </div>
+    </div>,
+  )
+}
+
 function KpiWidget({ ctx }: { ctx: WidgetCtx }) {
   const { data, hasDepth, isSealedDegrade, sealedReady } = ctx
   const [selectedMetric, setSelectedMetric] = useState<number | null>(null)
@@ -308,6 +373,10 @@ export const WIDGET_DEFS: WidgetDef[] = [
     render: ctx => <KpiWidget ctx={ctx} />,
   },
   {
+    id: 'market-cockpit', label: '市场驾驶舱', icon: Sparkles, minW: 8, minH: 9, defW: 12, defH: 12,
+    render: ctx => <MarketCockpitWidget ctx={ctx} />,
+  },
+  {
     id: 'market-overview', label: '大盘走势与量能', icon: LineChart, minW: 8, minH: 14, defW: 12, defH: 20,
     render: ctx => <MarketOverviewWidget data={ctx.data} tradeDate={ctx.data.as_of ?? undefined} />,
   },
@@ -458,19 +527,19 @@ export function minSizeOf(t: WidgetType): { w: number; h: number } {
  * 导致「恢复默认」的 JSON 等值判断永不成立、每次都落 blob 而非 null。 */
 export const DEFAULT_LAYOUT: DashboardItem[] = [
   { i: 'indices', t: 'indices', x: 0, y: 0, w: 12, h: 2 },
-  { i: 'market-overview', t: 'market-overview', x: 0, y: 2, w: 8, h: 18 },
-  { i: 'radar', t: 'radar', x: 8, y: 2, w: 4, h: 8 },
-  { i: 'distribution', t: 'distribution', x: 8, y: 10, w: 4, h: 10 },
-  { i: 'concept-rank', t: 'concept-rank', x: 0, y: 20, w: 4, h: 10 },
-  { i: 'industry-rank', t: 'industry-rank', x: 4, y: 20, w: 4, h: 10 },
+  { i: 'market-cockpit', t: 'market-cockpit', x: 0, y: 2, w: 12, h: 12 },
+  { i: 'market-overview', t: 'market-overview', x: 0, y: 14, w: 8, h: 18 },
   // 首屏右侧固定留出个人个股摘要；完整个股行情通过点击进入独立个股页。
-  { i: 'holdings', t: 'holdings', x: 8, y: 20, w: 4, h: 10 },
-  { i: 'auction-benchmark', t: 'auction-benchmark', x: 0, y: 30, w: 4, h: 10 },
-  { i: 'ladder', t: 'ladder', x: 4, y: 30, w: 4, h: 10 },
-  { i: 'trend', t: 'trend', x: 8, y: 30, w: 4, h: 10 },
+  { i: 'holdings', t: 'holdings', x: 8, y: 14, w: 4, h: 10 },
+  { i: 'distribution', t: 'distribution', x: 8, y: 24, w: 4, h: 8 },
+  { i: 'concept-rank', t: 'concept-rank', x: 0, y: 32, w: 4, h: 10 },
+  { i: 'industry-rank', t: 'industry-rank', x: 4, y: 32, w: 4, h: 10 },
+  { i: 'auction-benchmark', t: 'auction-benchmark', x: 8, y: 32, w: 4, h: 10 },
+  { i: 'ladder', t: 'ladder', x: 0, y: 42, w: 4, h: 10 },
+  { i: 'trend', t: 'trend', x: 4, y: 42, w: 4, h: 10 },
   // 首屏直接给出“怎么做”的证据链：当前推荐、AI状态、历史命中与待复盘样本。
   // 个股详情仍通过点击进入独立个股页，避免把看板挤成个股明细页。
-  { i: 'recommendations', t: 'recommendations', x: 0, y: 40, w: 6, h: 12 },
-  { i: 'kpi', t: 'kpi', x: 6, y: 40, w: 6, h: 2 },
+  { i: 'recommendations', t: 'recommendations', x: 0, y: 52, w: 6, h: 12 },
+  { i: 'kpi', t: 'kpi', x: 6, y: 52, w: 6, h: 2 },
 ]
 
