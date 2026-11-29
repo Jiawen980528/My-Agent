@@ -1,1 +1,7 @@
 @import '../../app.wxss';
+.block { display: block; margin-top: 8rpx; }
+.candidate { display: flex; justify-content: space-between; gap: 16rpx; padding: 16rpx 0; border-top: 1rpx solid #2b3140; }
+.candidate:first-of-type { border-top: 0; }
+.candidate.selected { color: #60a5fa; }
+input { box-sizing: border-box; width: 100%; margin-top: 14rpx; padding: 16rpx; color: #e5e7eb; background: #10141d; border: 1rpx solid #30384a; border-radius: 8rpx; }
+button { margin-top: 14rpx; }
