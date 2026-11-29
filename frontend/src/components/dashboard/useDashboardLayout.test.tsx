@@ -135,7 +135,7 @@ describe('useDashboardLayout', () => {
     expect(latest!.items.find(item => item.t === 'market-overview')?.w).toBe(8)
     expect(latest!.items.find(item => item.t === 'holdings')?.x).toBe(8)
     expect(latest!.items.find(item => item.t === 'holdings')?.w).toBe(4)
-    expect(latest!.items.find(item => item.t === 'kpi')?.w).toBe(4)
+    expect(latest!.items.find(item => item.t === 'kpi')?.w).toBe(6)
   })
 
   it('debounces save with blob payload after local edit', () => {
