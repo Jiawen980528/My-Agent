@@ -88,8 +88,8 @@ describe('useDashboardLayout', () => {
     mountHarness()
     expect(latest!.items.some(item => item.t === 'portfolio-monitor')).toBe(false)
     expect(latest!.items.some(item => item.t === 'paper-summary')).toBe(false)
-    expect(latest!.items.find(item => item.t === 'market-overview')?.y).toBe(4)
-    expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(4)
+    expect(latest!.items.find(item => item.t === 'market-overview')?.y).toBe(2)
+    expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(2)
   })
 
   it('debounces save with blob payload after local edit', () => {
