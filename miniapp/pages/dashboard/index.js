@@ -1,7 +1,7 @@
 const { request } = require('../../utils/api')
 const app = getApp()
 Page({
-  data: { token: '', status: '未验证', statusClass: 'muted', market: null, marketError: '', holdings: [], holdingsError: '' },
+  data: { token: '', status: '未验证', statusClass: 'muted', market: null, marketError: '', holdings: [], holdingsSource: '', holdingsError: '' },
   onShow() {
     const token = app.globalData.getToken()
     this.setData({ token })
@@ -24,7 +24,13 @@ Page({
   },
   loadHoldings() {
     request('/quant/portfolio/snapshot')
-      .then(data => this.setData({ holdings: (data.items || []).slice(0, 7), holdingsError: '' }))
+      .then(data => this.setData({
+        holdings: (data.items || [])
+          .filter(item => item.is_recorded_holding === true || item.holding_source)
+          .slice(0, 7),
+        holdingsSource: data.source || '来源未标注',
+        holdingsError: '',
+      }))
       .catch(error => this.setData({ holdingsError: error.message || '我的个股暂不可用' }))
   },
   clearToken() { app.globalData.clearToken(); this.setData({ token: '', status: '已清除令牌', statusClass: 'muted' }) },

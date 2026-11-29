@@ -1,2 +1,2 @@
 const { request } = require('../../utils/api')
-Page({ data: { items: [], error: '' }, onShow() { this.load() }, load() { this.setData({ error: '' }); request('/quant/portfolio/snapshot').then(data => this.setData({ items: data.items || [] })).catch(error => this.setData({ error: error.message || '持仓暂不可用' })) } })
+Page({ data: { items: [], source: '', error: '' }, onShow() { this.load() }, load() { this.setData({ error: '' }); request('/quant/portfolio/snapshot').then(data => this.setData({ items: (data.items || []).filter(item => item.is_recorded_holding === true || item.holding_source), source: data.source || '来源未标注' })).catch(error => this.setData({ error: error.message || '持仓暂不可用' })) } })
