@@ -111,7 +111,7 @@ export function AddWidgetPanel({
           <div className="mb-1.5 px-0.5 text-[10px] font-medium text-muted">选择窗口 · 添加后可拖动和缩放</div>
           {full && <p className="mb-2 rounded bg-warning/10 p-2 text-[10px] text-warning">已达到 {MAX_ITEMS} 个窗口上限，请先移除一个窗口。</p>}
           <div className="max-h-56 space-y-0.5 overflow-y-auto">
-            {WIDGET_DEFS.filter(d => d.id !== 'ext-link' && d.id !== 'page-panel' && d.id !== 'portfolio-monitor').map(d => {
+            {WIDGET_DEFS.filter(d => d.id !== 'ext-link' && d.id !== 'page-panel' && d.id !== 'portfolio-monitor' && d.id !== 'paper-summary').map(d => {
               const placed = placedTypes.has(d.id)
               return (
                 <button
