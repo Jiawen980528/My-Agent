@@ -144,6 +144,15 @@ export function MarketOverviewWidget({ data, tradeDate }: { data: OverviewMarket
   const sourceText = minute.data?.source ?? data.quote_status?.source ?? '分钟数据源未标注'
   const state = marketState(data, chartRows)
   const levels = useMemo(() => keyLevels(daily.data?.rows ?? []), [daily.data?.rows])
+  const conditionGuide = useMemo(() => {
+    if (!hasMarketSnapshot) return { title: '等待真实行情', text: '市场快照、广度或成交额缺失，暂不生成方向性指引。', cls: 'text-warning' }
+    const volumeChange = volume.data?.current_vs_historical_median_pct
+    const volumeText = volumeChange == null ? '量能历史对比暂不可用' : `当前累计较历史样本中位数 ${pct(volumeChange)}`
+    if (state.label === '继续下跌') return { title: '偏防守 · 等待企稳', text: `${volumeText}；只有指数重新站回 MA20、上涨广度改善且板块同步时，才改变为反弹观察。`, cls: 'text-bear' }
+    if (state.label === '反弹待确认') return { title: '反弹待确认', text: `${volumeText}；需要放量站上近20日压力并保持广度优势，才升级为反转判断。`, cls: 'text-warning' }
+    if (state.label === '反弹观察') return { title: '反弹观察', text: `${volumeText}；不在区间中部追高，等待支撑确认或压力放量突破。`, cls: 'text-bull' }
+    return { title: '震荡 · 等待边界', text: `${volumeText}；靠近支撑观察止跌，靠近压力观察量能，不满足条件时保持等待。`, cls: 'text-warning' }
+  }, [data, hasMarketSnapshot, state.label, volume.data?.current_vs_historical_median_pct])
   const marketStats = useMemo(() => [
     { label: '今日市场状态', value: state.label, sub: state.detail, cls: state.cls },
     { label: '当前成交额', value: hasMarketSnapshot ? fmtBigNum(data.amount.total) : '不可用', sub: hasMarketSnapshot ? '点击右侧预测' : '未连接实时行情', cls: 'text-foreground' },
@@ -322,6 +331,11 @@ export function MarketOverviewWidget({ data, tradeDate }: { data: OverviewMarket
         <div className="min-h-0 space-y-2 overflow-auto">
           <div className="grid grid-cols-2 gap-1.5">
             {marketStats.map(item => <div key={item.label} className="rounded border border-border bg-elevated/45 p-2"><div className="text-[10px] text-muted">{item.label}</div><div className={cn('mt-0.5 font-mono text-sm font-semibold', item.cls)}>{item.value}</div><div className="text-[9px] text-secondary">{item.sub}</div></div>)}
+          </div>
+          <div className="rounded border border-accent/30 bg-accent/5 p-2">
+            <div className="flex flex-wrap items-center justify-between gap-1"><b className="text-xs">操作条件指引</b><span className={cn('text-[10px] font-medium', conditionGuide.cls)}>{conditionGuide.title}</span></div>
+            <p className="mt-1 text-[10px] leading-relaxed text-secondary">{conditionGuide.text}</p>
+            <p className="mt-1 text-[9px] text-muted">规则指引基于真实市场快照、广度、量能和日线关键位；AI分析可在下方“预测中心”生成，历史命中率仅在有足够复盘样本时显示。</p>
           </div>
           <div className="rounded border border-border bg-elevated/35 p-2">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-1"><b className="text-xs">预测版本与依据</b><span className="text-[9px] text-muted">同一时点并列，不互相覆盖</span></div>
