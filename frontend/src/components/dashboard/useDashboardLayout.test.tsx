@@ -92,6 +92,20 @@ describe('useDashboardLayout', () => {
     expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(2)
   })
 
+  it('does not restore standalone portfolio or paper pages into the market home', () => {
+    prefsData = {
+      dashboard_layout: { v: 1, items: [
+        { i: 'indices', t: 'indices', x: 0, y: 0, w: 12, h: 2 },
+        { i: 'paper-page', t: 'page-panel', x: 0, y: 2, w: 6, h: 10, p: { path: '/paper' } },
+        { i: 'holdings-page', t: 'page-panel', x: 6, y: 2, w: 6, h: 10, p: { path: '/portfolio-terminal' } },
+      ] },
+    }
+    mountHarness()
+    expect(latest!.items.some(item => item.t === 'page-panel')).toBe(false)
+    expect(latest!.items.some(item => item.t === 'market-overview')).toBe(true)
+    expect(latest!.items.some(item => item.t === 'holdings')).toBe(true)
+  })
+
   it('migrates the first market-first layout to the wider market and compact holdings window', () => {
     prefsData = {
       dashboard_layout: { v: 1, items: [

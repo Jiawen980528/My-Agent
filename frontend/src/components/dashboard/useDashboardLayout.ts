@@ -15,11 +15,24 @@ import { cloneItems, compactLayout, toBlob, type DashboardItem } from './layout'
 
 const SAVE_DEBOUNCE_MS = 800
 
-/** 看板首页只保留市场主区和个人个股摘要；模拟盘/完整持仓工作区是独立页面。 */
+/**
+ * 看板首页只保留市场主区和个人个股摘要。
+ *
+ * 旧版本曾把「暗黑模拟盘」和「持仓实时工作区」作为页面窗口写进布局，
+ * 所以只过滤 widget 类型还不够：历史布局也可能通过 page-panel 把 /paper
+ * 或 /portfolio-terminal 带回来。两者都必须留在独立页面，不能污染市场首页。
+ */
 const HOME_ONLY_WIDGETS = new Set(['paper-summary', 'portfolio-monitor'])
 
+function isStandalonePortfolioPage(item: DashboardItem): boolean {
+  if (item.t !== 'page-panel') return false
+  const path = item.p?.path?.trim().toLowerCase() || ''
+  return path === '/paper' || path.startsWith('/paper?')
+    || path === '/portfolio-terminal' || path.startsWith('/portfolio-terminal?')
+}
+
 function sanitizeHomeItems(items: DashboardItem[]): DashboardItem[] {
-  return items.filter(item => !HOME_ONLY_WIDGETS.has(item.t))
+  return items.filter(item => !HOME_ONLY_WIDGETS.has(item.t) && !isStandalonePortfolioPage(item))
 }
 
 export function useDashboardLayout(): {
@@ -40,7 +53,7 @@ export function useDashboardLayout(): {
       'distribution', 'radar', 'recommendations', 'market-news', 'fund-flow', 'sector-watch', 'page-panel',
     ])
     const defaultIds = new Set(DEFAULT_LAYOUT.map(item => item.i))
-    const hasLegacyHomeLayout = normalized.some(item => removedFromHome.has(item.t))
+    const hasLegacyHomeLayout = normalized.some(item => removedFromHome.has(item.t) || isStandalonePortfolioPage(item))
       || normalized.some(item => legacyLargeHomeWidgets.has(item.t))
     const oldDefaultMarketFirstLayout = normalized.some(item => item.t === 'market-overview' && item.x === 0 && item.y === 4 && item.w === 8)
       && normalized.some(item => item.t === 'holdings' && item.x === 8 && item.y === 4 && item.w === 4)
