@@ -1,6 +1,11 @@
 @import '../../app.wxss';
 .holding-row { display: flex; justify-content: space-between; align-items: center; padding: 18rpx 0; border-top: 1rpx solid #2b3140; }
 .auction-row { display: flex; justify-content: space-between; align-items: center; padding: 14rpx 0; border-top: 1rpx solid #2b3140; }
+.version-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8rpx; margin: 14rpx 0; }
+.version-card { display: flex; flex-direction: column; gap: 4rpx; padding: 10rpx; background: #11151d; border-radius: 8rpx; }
+.version-card .value { font-size: 26rpx; font-family: monospace; }
+.small { font-size: 18rpx; }
+.forecast-row { display: flex; justify-content: space-between; gap: 16rpx; padding: 14rpx 0; border-top: 1rpx solid #2b3140; }
 .radar-summary { display: flex; flex-direction: column; gap: 6rpx; margin-top: 16rpx; padding: 14rpx; background: #172033; border-radius: 8rpx; }
 .curve { margin-top: 18rpx; padding-top: 14rpx; border-top: 1rpx solid #2b3140; }
 .market-chart { display: block; width: 100%; height: 180rpx; margin-top: 8rpx; background: #11151d; border-radius: 8rpx; }
@@ -10,3 +15,4 @@
 .holding-row:first-of-type { border-top: 0; }
 .right { text-align: right; }
 .block { display: block; margin-top: 4rpx; }
+
