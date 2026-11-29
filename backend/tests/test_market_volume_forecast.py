@@ -25,7 +25,12 @@ class MarketVolumeForecastTests(unittest.TestCase):
         result = forecast_market_amount(current, history)
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["forecast_amount"], 300)
+        self.assertEqual(result["prior_session_amount"], 600)
+        self.assertEqual(result["historical_median_amount"], 600)
+        self.assertAlmostEqual(result["current_vs_prior_pct"], -83.33, places=2)
+        self.assertEqual(result["current_vs_historical_median_pct"], result["current_vs_prior_pct"])
 
 
 if __name__ == "__main__":
     unittest.main()
+
