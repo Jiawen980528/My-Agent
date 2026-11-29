@@ -353,8 +353,9 @@ export function minSizeOf(t: WidgetType): { w: number; h: number } {
 }
 
 /** 默认布局 — 市场总览 + 我的个股模式。
- * 首屏先看指数、市场走势/量能、广度和情绪；右侧/下一行只放我的个股小窗口。
- * 暗黑模拟盘不放在看板首页，独立页面仍可访问。
+ * 首屏只看指数、市场走势/量能和我的个股小窗口。
+ * 暗黑模拟盘、推荐、新闻、板块和复盘不放在看板首页，独立页面仍可访问，
+ * 需要时可通过「添加窗口」或布局方案手动加入。
  * 坐标必须是竖直压实后的稳定形态(列内不留空隙), 否则 RGL 渲染时会自动上提,
  * 导致「恢复默认」的 JSON 等值判断永不成立、每次都落 blob 而非 null。 */
 export const DEFAULT_LAYOUT: DashboardItem[] = [
@@ -362,11 +363,4 @@ export const DEFAULT_LAYOUT: DashboardItem[] = [
   { i: 'kpi', t: 'kpi', x: 0, y: 2, w: 12, h: 2 },
   { i: 'market-overview', t: 'market-overview', x: 0, y: 4, w: 8, h: 18 },
   { i: 'holdings', t: 'holdings', x: 8, y: 4, w: 4, h: 10 },
-  { i: 'distribution', t: 'distribution', x: 8, y: 14, w: 4, h: 9 },
-  { i: 'radar', t: 'radar', x: 8, y: 23, w: 4, h: 9 },
-  { i: 'recommendations', t: 'recommendations', x: 0, y: 22, w: 4, h: 12 },
-  { i: 'market-news', t: 'market-news', x: 4, y: 22, w: 4, h: 12 },
-  { i: 'fund-flow', t: 'fund-flow', x: 6, y: 34, w: 6, h: 13 },
-  { i: 'sector-watch', t: 'sector-watch', x: 0, y: 34, w: 6, h: 13 },
-  { i: 'page-panel-decision-guide', t: 'page-panel', x: 0, y: 47, w: 12, h: 18, p: { path: '/decision-guide' } },
 ]

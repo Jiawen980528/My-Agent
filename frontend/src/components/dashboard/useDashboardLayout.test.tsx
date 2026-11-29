@@ -66,15 +66,15 @@ describe('useDashboardLayout', () => {
       dashboard_layout: { v: 1, items: [{ i: 'indices', t: 'indices', x: 0, y: 0, w: 99, h: 2 }] },
     }
     mountHarness()
-    // 旧布局会补齐新版“市场 + 我的个股”核心窗口，但不再带入暗黑模拟盘和大持仓工作区。
-    expect(latest!.items).toHaveLength(5)
+    // 旧布局会补齐新版“市场 + 我的个股”核心窗口，不再带入其它大组件。
+    expect(latest!.items).toHaveLength(DEFAULT_LAYOUT.length)
     expect(latest!.items.find(item => item.t === 'indices')?.w).toBe(12) // 越界已规范化
     expect(latest!.items.some(item => item.t === 'market-overview')).toBe(true)
     expect(latest!.items.some(item => item.t === 'holdings')).toBe(true)
     expect(latest!.items.some(item => item.t === 'paper-summary')).toBe(false)
     expect(latest!.items.some(item => item.t === 'portfolio-monitor')).toBe(false)
-    expect(latest!.items.some(item => item.t === 'recommendations')).toBe(true)
-    expect(latest!.items.some(item => item.t === 'page-panel' && item.p?.path === '/decision-guide')).toBe(true)
+    expect(latest!.items.some(item => item.t === 'recommendations')).toBe(false)
+    expect(latest!.items.some(item => item.t === 'page-panel')).toBe(false)
   })
 
   it('migrates the previous large portfolio/paper home layout to market-first', () => {

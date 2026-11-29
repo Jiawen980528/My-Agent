@@ -29,26 +29,26 @@ export function useDashboardLayout(): {
     // 看板首页只承担“市场 + 我的个股”监控。暗黑模拟盘和大而全的持仓工作区
     // 仍保留在各自页面，但不再自动塞进首页，避免首页被个人模拟内容淹没。
     const removedFromHome = new Set(['paper-summary', 'portfolio-monitor'])
-    const hasLegacyHomeLayout = normalized.some(item => removedFromHome.has(item.t))
+    const legacyLargeHomeWidgets = new Set([
+      'distribution', 'radar', 'recommendations', 'market-news', 'fund-flow', 'sector-watch', 'page-panel',
+    ])
     const defaultIds = new Set(DEFAULT_LAYOUT.map(item => item.i))
-    const customItems = normalized.filter(item => !defaultIds.has(item.i) && !removedFromHome.has(item.t))
+    const hasLegacyHomeLayout = normalized.some(item => removedFromHome.has(item.t))
+      || normalized.some(item => legacyLargeHomeWidgets.has(item.t))
     const oldHoldingsBelowMarket = normalized.some(item => item.t === 'market-overview' && item.y === 4)
       && normalized.some(item => item.t === 'holdings' && item.y >= 20)
       && normalized.every(item => defaultIds.has(item.i))
     const next = hasLegacyHomeLayout || oldHoldingsBelowMarket
-      ? [...cloneItems(DEFAULT_LAYOUT), ...customItems.map((item, index) => ({ ...item, x: 0, y: 65 + index * Math.max(1, item.h) }))]
+      ? cloneItems(DEFAULT_LAYOUT)
       : normalized.filter(item => !removedFromHome.has(item.t))
     if (!next.some(item => item.t === 'market-overview')) {
       next.push({ i: 'market-overview', t: 'market-overview', x: 0, y: 0, w: 12, h: 16 })
     }
+    if (!next.some(item => item.t === 'kpi')) {
+      next.push({ i: 'kpi', t: 'kpi', x: 0, y: 0, w: 12, h: 2 })
+    }
     if (!next.some(item => item.t === 'holdings')) {
       next.push({ i: 'holdings', t: 'holdings', x: 0, y: 0, w: 4, h: 12 })
-    }
-    if (!next.some(item => item.t === 'recommendations')) {
-      next.push({ i: 'recommendations', t: 'recommendations', x: 0, y: 0, w: 6, h: 12 })
-    }
-    if (!next.some(item => item.t === 'page-panel' && item.p?.path === '/decision-guide')) {
-      next.push({ i: 'page-panel-decision-guide', t: 'page-panel', x: 0, y: 0, w: 12, h: 18, p: { path: '/decision-guide' } })
     }
     return compactLayout(next)
   }, [prefs?.dashboard_layout])
