@@ -76,12 +76,26 @@ export function useDashboardLayout(): {
     const oldMinimalMarketLayout = normalized.length <= 7
       && normalized.every(item => defaultIds.has(item.i))
       && !normalized.some(item => ['radar', 'distribution', 'concept-rank', 'industry-rank', 'auction-benchmark', 'ladder', 'trend'].includes(item.t))
-    const incompleteSmallCockpit = normalized.length <= 7
-      && normalized.every(item => defaultIds.has(item.i))
-      && (!normalized.some(item => item.t === 'radar') || !normalized.some(item => item.t === 'auction-benchmark') || !normalized.some(item => item.t === 'recommendations'))
-    const next = hasLegacyHomeLayout || oldDefaultMarketFirstLayout || oldNarrowMarketLayout || oldMinimalMarketLayout || incompleteSmallCockpit
+    // 不能只按窗口数量判断。用户早期可能保存了 8 个以上窗口，但仍然没有
+    // 新驾驶舱的情绪、竞价、推荐三条证据链；此时若只 append，新内容会沉到
+    // 页面底部，看起来仍像旧的“简单看板”。缺少任一核心窗口就整体迁移到
+    // 市场优先默认布局；完整自定义布局（已包含核心窗口）仍然保留坐标。
+    const incompleteCockpit = !normalized.some(item => item.t === 'market-overview')
+      || !normalized.some(item => item.t === 'radar')
+      || !normalized.some(item => item.t === 'auction-benchmark')
+      || !normalized.some(item => item.t === 'recommendations')
+    const customWindows = sanitizeHomeItems(normalized.filter(item =>
+      (item.t === 'page-panel' || item.t === 'ext-link') && !removedFromHome.has(item.t),
+    ))
+    const needsFullReset = hasLegacyHomeLayout || oldDefaultMarketFirstLayout || oldNarrowMarketLayout || oldMinimalMarketLayout
+      || (incompleteCockpit && customWindows.length === 0)
+    // 驾驶舱升级不能吞掉用户自己添加的页面/外链窗口：核心区使用新版默认布局，
+    // 自定义窗口作为附加窗口保留并由 compactLayout 安全排布。
+    const next = needsFullReset
       ? cloneItems(DEFAULT_LAYOUT)
-      : sanitizeHomeItems(normalized.filter(item => !removedFromHome.has(item.t)))
+      : incompleteCockpit
+        ? [...cloneItems(DEFAULT_LAYOUT), ...customWindows]
+        : sanitizeHomeItems(normalized.filter(item => !removedFromHome.has(item.t)))
     if (!next.some(item => item.t === 'market-overview')) {
       next.push({ i: 'market-overview', t: 'market-overview', x: 0, y: 0, w: 12, h: 16 })
     }
