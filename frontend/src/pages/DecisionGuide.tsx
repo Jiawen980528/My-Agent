@@ -4,7 +4,7 @@ import { api } from '@/lib/api'
 import { usePreferences } from '@/lib/useSharedQueries'
 
 type Bar = { datetime: string; close: number; high?: number; low?: number; volume?: number; source?: string }
-type Holding = { symbol: string; name: string; price?: number | null; change_pct?: number | null; market_timestamp?: string | number | null; board?: { code?: string | null; name?: string | null } | null }
+type Holding = { symbol: string; name: string; price?: number | null; change_pct?: number | null; market_timestamp?: string | number | null; holding_source?: string | null; is_recorded_holding?: boolean; board?: { code?: string | null; name?: string | null } | null }
 type AccountContext = { source?: string | null; mode?: 'manual' | 'broker'; verified?: boolean; available_cash?: number | null; day_risk_used?: number | null }
 type Freshness = { market_time?: string | null; received_at?: string | null; age_seconds?: number | null; stale?: boolean }
 type VolumeForecast = { status: 'ok' | 'unavailable'; forecast_amount?: number; forecast_low?: number; forecast_high?: number; current_cumulative_amount?: number; sample_days?: number; as_of?: string; forecast_window?: string; generated_at?: string; method?: string; reason?: string; source?: string; scope?: string; covered_symbol_count?: number; symbol_count?: number; historical_days_available?: number; data_is_real?: boolean }
@@ -144,7 +144,7 @@ export function DecisionGuide() {
   const [positionRiskPct, setPositionRiskPct] = useState(() => Number(localStorage.getItem('myagent-position-risk-pct') || 15))
   const preferences = usePreferences()
   const snapshot = useQuery({ queryKey: ['decision-guide-snapshot'], queryFn: () => json<{ items: Holding[]; source?: string; account?: AccountContext; account_source?: string | null; account_verified?: boolean; available_cash?: number | null; day_risk_used?: number | null }>(`${API}/portfolio/snapshot`), refetchInterval: tradingNow() ? 30_000 : false })
-  const items = snapshot.data?.items || []
+  const items = (snapshot.data?.items || []).filter(item => item.is_recorded_holding === true || item.holding_source != null)
   const minute = useQuery({ queryKey: ['decision-guide-minute', day], queryFn: () => json<{ data: Record<string, Bar[]>; freshness?: Record<string, Freshness>; source?: string; complete?: boolean; missing_symbols?: string[] }>(`${API}/portfolio/minute-batch?trade_date=${day}`), enabled: items.length > 0, refetchInterval: tradingNow() ? 60_000 : false })
   const usableMinuteData = minute.data?.complete === false ? {} : (minute.data?.data || {})
   const rows = useMemo(() => items.map(item => {

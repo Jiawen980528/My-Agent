@@ -15,7 +15,7 @@ import { useReviewState } from '@/lib/useReviewStore'
 const API = '/quant/api/myagent/quant'
 const PUBLIC_API = '/quant/api/myagent'
 type Bar = { datetime: string; open?: number | null; close: number; high: number; low: number; volume?: number; amount?: number | null }
-type Holding = { symbol: string; name: string; holding_source?: string | null; quantity?: number | null;
+type Holding = { symbol: string; name: string; holding_source?: string | null; is_recorded_holding?: boolean; quantity?: number | null;
   price?: number | null; prev_close?: number | null; change_pct?: number | null; market_timestamp?: string | number | null;
   board?: { name: string; code: string } | null }
 type Board = { board?: { name: string; code: string }; rows: Bar[]; flow?: { datetime: string; main_yi: number }[];
@@ -844,7 +844,7 @@ export function PortfolioMonitorWidget() {
   }
   // 快照中的标的即使数量/成本尚未核实，也属于用户的已录入监控清单；
   // 只有本地临时添加、没有 holding_source 字段的额外标的才归入“全部监控”。
-  const recordedItems = allItems.filter(item => item.holding_source !== undefined)
+  const recordedItems = allItems.filter(item => item.is_recorded_holding === true || item.holding_source != null)
   const shown = listMode === 'recorded' ? recordedItems : allItems
   const active = shown.find(item => item.symbol === selected) || shown[0] || (listMode === 'all' ? previouslySelected : undefined)
   const chooseListMode = (mode: 'all' | 'recorded') => {
