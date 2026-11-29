@@ -347,8 +347,13 @@ export function MarketOverviewWidget({ data, tradeDate }: { data: OverviewMarket
             {forecastTab === 'model' && <div className="space-y-1.5 text-[11px]">
               {volume.data?.status === 'ok' ? <>
                 <div className="grid grid-cols-3 gap-1"><span className="rounded bg-base p-1.5">当前累计<br /><b>{forecastText(volume.data.current_cumulative_amount)}</b></span><span className="rounded bg-base p-1.5">预测全天<br /><b>{forecastText(volume.data.forecast_amount)}</b></span><span className="rounded bg-base p-1.5">进度<br /><b>{forecastRatio == null ? '—' : `${(forecastRatio * 100).toFixed(1)}%`}</b></span></div>
+                <div className="grid grid-cols-2 gap-1">
+                  <span className="rounded bg-base p-1.5">较最近可用交易日<br /><b className={tone(volume.data.current_vs_prior_pct)}>{pct(volume.data.current_vs_prior_pct)}</b><small className="ml-1 text-[9px] text-muted">{forecastText(volume.data.prior_session_amount)}</small></span>
+                  <span className="rounded bg-base p-1.5">较历史样本中位数<br /><b className={tone(volume.data.current_vs_historical_median_pct)}>{pct(volume.data.current_vs_historical_median_pct)}</b><small className="ml-1 text-[9px] text-muted">{forecastText(volume.data.historical_median_amount)}</small></span>
+                </div>
                 <p className="text-[10px] text-muted">区间 {forecastText(volume.data.forecast_low)} – {forecastText(volume.data.forecast_high)} · 样本 {volume.data.sample_days ?? '—'}日 · {volume.data.method ?? '历史同期比例中位数'}。</p>
                 <p className="text-[10px] text-muted">来源：{volume.data.source ?? '未标注'} · 覆盖 {volume.data.covered_symbol_count ?? '—'}/{volume.data.symbol_count ?? '—'}只 · 截至 {volume.data.as_of ?? '—'} · 生成 {volume.data.generated_at ?? '—'}。</p>
+                {volume.data.comparison_notice && <p className="text-[9px] text-warning">{volume.data.comparison_notice}</p>}
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px]">
                   <button type="button" onClick={saveForecastReview} className="rounded border border-accent/50 px-1.5 py-0.5 text-accent hover:bg-accent/10">记录本次预测</button>
                   <span className="text-muted">已复盘 {forecastReviews.data?.summary?.resolved ?? 0} 次 · 成功率 {forecastReviews.data?.summary?.success_rate == null ? '—' : `${forecastReviews.data.summary.success_rate}%`}</span>
