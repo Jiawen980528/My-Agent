@@ -81,7 +81,7 @@ function HoldingTools() {
       // a confirmed/manual record (quantity and cost alone are not enough).
       if (item.holding_source == null && item.is_recorded_holding !== true) continue
       const code = item.symbol.replace(/\D/g, '').slice(-6)
-      if (!byCode.has(code)) byCode.set(code, { symbol: item.symbol, name: item.name, quantity: Number(item.quantity || 0), cost: Number(item.cost || 0), price: item.price ?? undefined, pct: item.change_pct ?? undefined, profit: item.pnl ?? undefined })
+      if (!byCode.has(code)) byCode.set(code, { symbol: item.symbol, name: item.name, quantity: Number(item.quantity || 0), cost: Number(item.cost || 0), price: item.price ?? undefined, pct: item.change_pct ?? undefined, profit: item.unrealized_pnl_estimate ?? item.pnl ?? undefined })
     }
     return [...byCode.values()]
   }, [holdings.data?.items, snapshot.data?.items])
@@ -178,7 +178,7 @@ function CompactHoldingsView() {
         byCode.set(code, {
           symbol: qualifiedSymbol(item.symbol), name: item.name, quantity: Number(item.quantity || 0),
           cost: Number(item.cost || 0), price: item.price ?? undefined, pct: item.change_pct ?? undefined,
-          profit: item.pnl ?? undefined,
+          profit: item.unrealized_pnl_estimate ?? item.pnl ?? undefined,
         })
       } else {
         byCode.set(code, {
@@ -187,7 +187,7 @@ function CompactHoldingsView() {
           name: previous.name || item.name,
           price: item.price ?? previous.price,
           pct: item.change_pct ?? previous.pct,
-          profit: item.pnl ?? previous.profit,
+          profit: item.unrealized_pnl_estimate ?? item.pnl ?? previous.profit,
         })
       }
     }

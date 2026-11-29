@@ -617,6 +617,8 @@ export interface PortfolioHoldingSnapshot {
   quantity?: number | null
   cost?: number | null
   pnl?: number | null
+  /** Backend snapshot name; kept distinct from realized P&L fields. */
+  unrealized_pnl_estimate?: number | null
   position_pct?: number | null
   price?: number | null
   prev_close?: number | null
