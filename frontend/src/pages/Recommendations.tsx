@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 const API = '/quant/api/myagent/quant'
 const MYAGENT_ROOT = '/quant/api/myagent'
 type Candidate = { symbol: string; name: string; sector?: string; price?: number; pct?: number; score?: number; priority?: string; entry_status?: string; pattern?: string; volume_multiple?: number; max_turnover?: number; latest_date?: string; quote_source?: string; reasons?: string[]; opposing_evidence?: string[] }
-type HoldingLink = { symbol?: string; name?: string; sector?: string; quantity?: number; cost?: number }
+type HoldingLink = { symbol?: string; name?: string; sector?: string; quantity?: number; cost?: number; holding_source?: string | null; is_recorded_holding?: boolean; board?: { name?: string | null } | null }
 type WatchLink = { symbol?: string; name?: string; sector?: string }
 type PoolLink = { symbol?: string; name?: string; theme?: string; status?: string; config?: { symbols?: unknown } }
 type LotLink = { symbol?: string; qty?: number; cost_price?: number }
@@ -82,7 +82,7 @@ export function Recommendations() {
     let disposed = false
     const loadLinks = async () => {
       const [holdingResult, watchResult, poolResult, lotResult] = await Promise.allSettled([
-        fetch(`${API}/holdings`, { credentials: 'include' }).then(async response => { const body = await response.json() as { items?: HoldingLink[]; detail?: string }; if (!response.ok) throw new Error(body.detail || '持仓读取失败'); return body.items || [] }),
+        fetch(`${API}/portfolio/snapshot`, { credentials: 'include' }).then(async response => { const body = await response.json() as { items?: HoldingLink[]; detail?: string }; if (!response.ok) throw new Error(body.detail || '持仓读取失败'); return (body.items || []).filter(item => item.is_recorded_holding === true || item.holding_source != null).map(item => ({ ...item, sector: item.sector || item.board?.name || '' })) }),
         fetch('/api/watchlist', { credentials: 'include' }).then(async response => { const body = await response.json() as { symbols?: WatchLink[]; detail?: string }; if (!response.ok) throw new Error(body.detail || '自选读取失败'); return body.symbols || [] }),
         fetch(`${API}/research-pool`, { credentials: 'include' }).then(async response => { const body = await response.json() as { items?: PoolLink[]; detail?: string }; if (!response.ok) throw new Error(body.detail || '研究股票池读取失败'); return body.items || [] }),
         fetch('/api/lots', { credentials: 'include' }).then(async response => { const body = await response.json() as { lots?: LotLink[]; detail?: string }; if (!response.ok) throw new Error(body.detail || '持仓提醒读取失败'); return body.lots || [] }),
