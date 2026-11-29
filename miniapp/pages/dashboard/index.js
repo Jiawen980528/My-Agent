@@ -1,14 +1,14 @@
 const { request, requestCore } = require('../../utils/api')
 const app = getApp()
 Page({
-  data: { token: '', status: '未验证', statusClass: 'muted', market: null, marketError: '', marketBars: [], marketLeadingBars: [], marketLeadingCoverage: 0, hasLeadingLine: false, marketCurveSource: '', marketCurveError: '', holdings: [], holdingsSource: '', holdingsError: '', auction: null, auctionError: '' },
+  data: { token: '', status: '未验证', statusClass: 'muted', market: null, marketError: '', marketBars: [], marketLeadingBars: [], marketLeadingCoverage: 0, hasLeadingLine: false, marketCurveSource: '', marketCurveError: '', holdings: [], holdingsSource: '', holdingsError: '', auction: null, auctionVersions: [], auctionError: '', forecastSummary: null, forecastItems: [], forecastError: '' },
   onShow() {
     this.onHide()
     const token = app.globalData.getToken()
     this.setData({ token })
     if (token) {
-      this.loadMarket(); this.loadMarketCurve(); this.loadHoldings(); this.loadAuction()
-      this.refreshTimer = setInterval(() => { this.loadMarket(); this.loadMarketCurve(); this.loadHoldings(); this.loadAuction() }, 30000)
+      this.loadMarket(); this.loadMarketCurve(); this.loadHoldings(); this.loadAuction(); this.loadForecast()
+      this.refreshTimer = setInterval(() => { this.loadMarket(); this.loadMarketCurve(); this.loadHoldings(); this.loadAuction(); this.loadForecast() }, 30000)
     }
   },
   onHide() { if (this.refreshTimer) { clearInterval(this.refreshTimer); this.refreshTimer = null } },
@@ -19,7 +19,7 @@ Page({
     app.globalData.setToken(token)
     this.setData({ status: '验证中…', statusClass: 'muted' })
     request('/quant/tickflow/status')
-      .then(() => { this.setData({ status: '已连接，可读取研究数据', statusClass: 'success' }); this.loadMarket(); this.loadMarketCurve(); this.loadHoldings(); this.loadAuction() })
+      .then(() => { this.setData({ status: '已连接，可读取研究数据', statusClass: 'success' }); this.loadMarket(); this.loadMarketCurve(); this.loadHoldings(); this.loadAuction(); this.loadForecast() })
       .catch(error => this.setData({ status: error.message || '令牌无效或服务不可用', statusClass: 'error' }))
   },
   loadMarket() {
@@ -32,9 +32,22 @@ Page({
       .then(data => {
         const auction = data || {}
         auction.items = (auction.items || []).map(item => ({ ...item, tags_text: (item.tags || []).join(' · ') }))
-        this.setData({ auction, auctionError: '' })
+        const defs = [['竞价强度', 'auction_pct'], ['当日收盘验证', 'day0_pct'], ['次日收盘验证', 'd1_pct']]
+        const auctionVersions = defs.map(([label, key]) => {
+          const values = auction.items.map(item => Number(item[key])).filter(value => Number.isFinite(value))
+          if (!values.length) return { label, value: '—', detail: '暂无真实复盘样本', tone: 'muted' }
+          const avg = values.reduce((sum, value) => sum + value, 0) / values.length
+          const positive = values.filter(value => value > 0).length / values.length * 100
+          return { label, value: `${avg >= 0 ? '+' : ''}${avg.toFixed(2)}%`, detail: `${values.length}个样本 · 正收益 ${positive.toFixed(0)}%`, tone: avg >= 0 ? 'up' : 'down' }
+        })
+        this.setData({ auction, auctionVersions, auctionError: '' })
       })
       .catch(error => this.setData({ auction: null, auctionError: error.message || '集合竞价数据暂不可用' }))
+  },
+  loadForecast() {
+    requestCore('/myagent/forecast-review')
+      .then(data => this.setData({ forecastSummary: data.summary || null, forecastItems: (data.items || []).slice(0, 3), forecastError: '' }))
+      .catch(error => this.setData({ forecastSummary: null, forecastItems: [], forecastError: error.message || '历史预测复盘暂不可用' }))
   },
   loadMarketCurve() {
     requestCore('/index/minute?symbol=000001.SH')
@@ -84,5 +97,5 @@ Page({
       }))
       .catch(error => this.setData({ holdingsError: error.message || '我的个股暂不可用' }))
   },
-  clearToken() { app.globalData.clearToken(); this.setData({ token: '', status: '已清除令牌', statusClass: 'muted', market: null, marketBars: [], marketLeadingBars: [], marketLeadingCoverage: 0, hasLeadingLine: false, marketCurveSource: '', marketCurveError: '', holdings: [], holdingsSource: '', marketError: '', holdingsError: '', auction: null, auctionError: '' }) },
+  clearToken() { app.globalData.clearToken(); this.setData({ token: '', status: '已清除令牌', statusClass: 'muted', market: null, marketBars: [], marketLeadingBars: [], marketLeadingCoverage: 0, hasLeadingLine: false, marketCurveSource: '', marketCurveError: '', holdings: [], holdingsSource: '', marketError: '', holdingsError: '', auction: null, auctionVersions: [], auctionError: '', forecastSummary: null, forecastItems: [], forecastError: '' }) },
 })
