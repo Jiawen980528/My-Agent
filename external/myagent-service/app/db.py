@@ -102,6 +102,17 @@ def init_db():
             fetched_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_quant_news_published ON quant_news_items(published_at DESC);
+        CREATE TABLE IF NOT EXISTS quant_news_reviews(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            url TEXT NOT NULL,
+            symbol TEXT NOT NULL DEFAULT '',
+            result TEXT NOT NULL CHECK(result IN ('positive','negative','neutral','unknown')),
+            observed_return_pct REAL,
+            note TEXT NOT NULL DEFAULT '',
+            observed_at TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_quant_news_reviews_url ON quant_news_reviews(url, observed_at DESC);
         CREATE TABLE IF NOT EXISTS quant_trade_events(
             fingerprint TEXT PRIMARY KEY,
             trade_date TEXT NOT NULL,
@@ -199,6 +210,24 @@ def init_db():
 
 def log_event(level,event,details="",task_id=None,actor="system"):
     with session() as c: c.execute("INSERT INTO audit_logs(level,event,details,task_id,actor,created_at) VALUES(?,?,?,?,?,?)",(level,event,str(details)[:4000],task_id,actor,utc_now()))
+
+def save_quant_news_review(*, url: str, symbol: str = "", result: str, observed_return_pct: float | None = None, note: str = "", observed_at: str | None = None) -> int:
+    if result not in {"positive", "negative", "neutral", "unknown"}:
+        raise ValueError("新闻复盘结果不合法")
+    with session() as c:
+        cur = c.execute(
+            "INSERT INTO quant_news_reviews(url,symbol,result,observed_return_pct,note,observed_at,created_at) VALUES(?,?,?,?,?,?,?)",
+            (str(url)[:2000], str(symbol)[:32], result, observed_return_pct, str(note)[:2000], observed_at or utc_now(), utc_now()),
+        )
+        return int(cur.lastrowid)
+
+def list_quant_news_reviews(url: str | None = None, limit: int = 200) -> list[dict]:
+    with session() as c:
+        if url:
+            rows = c.execute("SELECT * FROM quant_news_reviews WHERE url=? ORDER BY observed_at DESC,id DESC LIMIT ?", (str(url), max(1, min(int(limit), 1000)))).fetchall()
+        else:
+            rows = c.execute("SELECT * FROM quant_news_reviews ORDER BY observed_at DESC,id DESC LIMIT ?", (max(1, min(int(limit), 1000)),)).fetchall()
+        return [dict(row) for row in rows]
 def save_memory(content,source="user"):
     now=utc_now()
     with session() as c:
@@ -523,3 +552,4 @@ def list_quant_watch():
 
 def delete_quant_watch(symbol):
     with session() as c: return c.execute("DELETE FROM quant_watchlist WHERE symbol=?",(str(symbol),)).rowcount==1
+
