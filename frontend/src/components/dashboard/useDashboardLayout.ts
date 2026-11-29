@@ -70,10 +70,16 @@ export function useDashboardLayout(): {
       && normalized.every(item => defaultIds.has(item.i))
     // 旧版“市场 + 持仓”只有 3~4 个窗口时，不能继续沿用旧的简化首屏，
     // 否则新版的情绪雷达、板块强弱和集合竞价窗口永远不会出现。
-    const oldMinimalMarketLayout = normalized.length <= 4
+    // 早期版本的“市场看板”通常保存了 2~7 个窗口(指数/KPI/榜单/旧持仓),
+    // 这些布局即使不是严格的 3~4 个窗口, 也会把新版雷达、竞价和预测区挤到页面很下面。
+    // 只对明显属于旧版的“小布局”升级; 完整自定义布局仍允许用户删掉任意组件。
+    const oldMinimalMarketLayout = normalized.length <= 7
       && normalized.every(item => defaultIds.has(item.i))
       && !normalized.some(item => ['radar', 'distribution', 'concept-rank', 'industry-rank', 'auction-benchmark', 'ladder', 'trend'].includes(item.t))
-    const next = hasLegacyHomeLayout || oldDefaultMarketFirstLayout || oldNarrowMarketLayout || oldMinimalMarketLayout
+    const incompleteSmallCockpit = normalized.length <= 7
+      && normalized.every(item => defaultIds.has(item.i))
+      && (!normalized.some(item => item.t === 'radar') || !normalized.some(item => item.t === 'auction-benchmark') || !normalized.some(item => item.t === 'recommendations'))
+    const next = hasLegacyHomeLayout || oldDefaultMarketFirstLayout || oldNarrowMarketLayout || oldMinimalMarketLayout || incompleteSmallCockpit
       ? cloneItems(DEFAULT_LAYOUT)
       : sanitizeHomeItems(normalized.filter(item => !removedFromHome.has(item.t)))
     if (!next.some(item => item.t === 'market-overview')) {
