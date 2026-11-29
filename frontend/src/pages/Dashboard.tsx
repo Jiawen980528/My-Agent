@@ -317,6 +317,7 @@ export function Dashboard() {
           >
             {data.emotion.label} · {score}
           </span>
+          <span className="hidden text-[10px] text-muted lg:inline">市场优先 · 个人持仓小窗 · 模拟盘独立</span>
         </div>
         <div className="flex items-center gap-3 text-[11px] text-muted">
           {currentDate ? (
@@ -356,10 +357,10 @@ export function Dashboard() {
               <button
                 type="button"
                 onClick={resetDashLayout}
-                title="切换到个人持仓研究看板：持仓分时、关联板块、资金、新闻和提醒"
+                title="恢复市场优先看板：市场行情为主，个人持仓只显示小窗口"
                 className="inline-flex items-center gap-1 rounded-btn border border-accent/40 bg-accent/10 px-2 py-1 text-[11px] text-accent transition-colors hover:bg-accent/20"
               >
-                <Gauge className="h-3 w-3" />个人持仓模式
+                <Gauge className="h-3 w-3" />恢复市场看板
               </button>
               <button
                 onClick={() => setDashEditing(true)}
