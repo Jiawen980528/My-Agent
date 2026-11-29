@@ -117,6 +117,9 @@ describe('useDashboardLayout', () => {
     expect(latest!.items.find(item => item.i === 'custom-page')).toMatchObject({ t: 'page-panel', p: { path: '/regime' } })
     expect(latest!.items.some(item => item.t === 'market-overview')).toBe(true)
     expect(latest!.items.some(item => item.t === 'holdings')).toBe(true)
+    expect(latest!.items.some(item => item.t === 'radar')).toBe(true)
+    expect(latest!.items.some(item => item.t === 'auction-benchmark')).toBe(true)
+    expect(latest!.items.some(item => item.t === 'recommendations')).toBe(true)
   })
 
   it('migrates the first market-first layout to the wider market and compact holdings window', () => {
