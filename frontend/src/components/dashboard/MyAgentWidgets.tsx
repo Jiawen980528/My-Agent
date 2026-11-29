@@ -189,7 +189,12 @@ export function HoldingsWidget() {
 export function RecommendationWidget() {
   const holdings = useQuery({
     queryKey: ['myagent-quant-holdings-for-recommendations'],
-    queryFn: () => getJson<{ items: Holding[] }>(`${API}/holdings`),
+    queryFn: async () => {
+      const snapshot = await getJson<{ items: Array<{ symbol: string; name: string; holding_source?: string | null; is_recorded_holding?: boolean }> }>(`${API}/portfolio/snapshot`)
+      return { items: snapshot.items
+        .filter(item => item.is_recorded_holding === true || item.holding_source != null)
+        .map(item => ({ symbol: item.symbol, name: item.name, sector: '待绑定', quantity: 0, cost: 0 } satisfies Holding)) }
+    },
     refetchInterval: 30_000,
   })
   const snapshots = useQuery({
@@ -272,7 +277,16 @@ export function PaperSummaryWidget() {
 }
 
 export function SectorWatchWidget() {
-  const holdings = useQuery({ queryKey: ['myagent-quant-holdings'], queryFn: () => getJson<{ items: Holding[] }>(`${API}/holdings`), refetchInterval: 30_000 })
+  const holdings = useQuery({
+    queryKey: ['myagent-quant-holdings-for-sector-watch'],
+    queryFn: async () => {
+      const snapshot = await getJson<{ items: Array<{ symbol: string; name: string; sector?: string; holding_source?: string | null; is_recorded_holding?: boolean; board?: { name?: string | null } | null }> }>(`${API}/portfolio/snapshot`)
+      return { items: snapshot.items
+        .filter(item => item.is_recorded_holding === true || item.holding_source != null)
+        .map(item => ({ symbol: item.symbol, name: item.name, sector: item.sector || item.board?.name || '待绑定', quantity: 0, cost: 0 } satisfies Holding)) }
+    },
+    refetchInterval: 30_000,
+  })
   const sectors = useQuery({ queryKey: ['myagent-quant-sectors'], queryFn: () => getJson<{ items: Sector[] }>(`${API}/sectors`), staleTime: 10 * 60_000 })
   const [selected, setSelected] = useState('')
   const [sort, setSort] = useState<'hot' | 'pctAsc' | 'pctDesc' | 'volumeAsc' | 'volumeDesc'>('hot')
