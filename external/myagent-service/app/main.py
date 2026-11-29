@@ -142,6 +142,13 @@ class QuantAIRequest(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
     context: dict = Field(default_factory=dict)
     attachment_ids: list[str] = Field(default_factory=list, max_length=5)
+class QuantNewsReviewRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=2000)
+    symbol: str = Field(default="", max_length=32)
+    result: str = Field(pattern=r"^(positive|negative|neutral|unknown)$")
+    observed_return_pct: float | None = Field(default=None, ge=-1000, le=1000)
+    note: str = Field(default="", max_length=2000)
+    observed_at: str | None = Field(default=None, max_length=80)
 class QuantLayoutRequest(BaseModel):
     layout: str = Field(min_length=1, max_length=500000)
 class QuantWatchRequest(BaseModel):
@@ -1095,6 +1102,18 @@ def quant_portfolio_board(symbol: str, trade_date: str | None = None):
 def quant_market_news(interval: int = 5):
     return quant_news.headlines(db.list_quant_holdings(), interval)
 
+@app.get("/api/quant/news/reviews", dependencies=[Depends(require_auth)])
+def quant_news_reviews(url: str | None = None, limit: int = 200):
+    return {"items": db.list_quant_news_reviews(url=url, limit=limit)}
+
+@app.post("/api/quant/news/reviews", dependencies=[Depends(require_auth)])
+def quant_news_review_create(req: QuantNewsReviewRequest):
+    try:
+        review_id = db.save_quant_news_review(**req.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, "id": review_id}
+
 @app.get("/api/quant/quotes", dependencies=[Depends(require_auth)])
 def quant_quotes(symbols: str):
     codes = list(dict.fromkeys(code.strip() for code in symbols.split(",") if code.strip()))
@@ -1339,3 +1358,4 @@ TickFlow共享实时上下文（如有）：{compact_tickflow}
 @app.get("/api/quant/sectors", dependencies=[Depends(require_auth)])
 def quant_sectors():
     return sector_payload()
+
