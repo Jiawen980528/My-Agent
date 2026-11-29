@@ -167,6 +167,9 @@ def headlines(holdings: list[dict], interval_minutes: int = 5) -> dict:
         stored = [dict(row) for row in connection.execute(
             "SELECT title,url,source,published_at,fetched_at FROM quant_news_items "
             "ORDER BY published_at DESC LIMIT 2000").fetchall()]
+    reviews = {}
+    for review in db.list_quant_news_reviews(limit=1000):
+        reviews.setdefault(review["url"], []).append(review)
     names = tuple(sorted({str(x.get("name") or "").strip() for x in holdings if x.get("name")}))
     held_sectors = tuple(sorted({str(x.get("sector") or "").strip() for x in holdings if x.get("sector")}))
     items = []
@@ -181,6 +184,7 @@ def headlines(holdings: list[dict], interval_minutes: int = 5) -> dict:
                      else "市场相关" if market else "其他")
         item = {**row, **classification, "relevance": relevance,
                 "matched_holdings": matched_holdings, "matched_sectors": matched_sectors,
+                "reviews": reviews.get(row["url"], []),
                 "watch_reason": "提及持仓：" + "、".join(matched_holdings) if matched_holdings else
                     "提及板块：" + "、".join(matched_sectors) if matched_sectors else
                     "涉及市场主题：" + "、".join(market[:2]) if market else "一般资讯"}
