@@ -18,8 +18,15 @@
   </view>
   <view class="card">
     <view class="row"><text>集合竞价风向标</text><text class="muted">真实数据 · 不用涨跌幅代替量能</text></view>
+    <view wx:if="{{auctionVersions.length}}" class="version-grid"><view wx:for="{{auctionVersions}}" wx:key="label" class="version-card"><text class="muted">{{item.label}}</text><text class="{{item.tone}} value">{{item.value}}</text><text class="muted small">{{item.detail}}</text></view></view>
     <view wx:if="{{auction && auction.items && auction.items.length}}"><view wx:for="{{auction.items}}" wx:key="thscode" class="auction-row"><view><text>{{item.name || item.thscode}}</text><text class="muted block">{{item.tags_text}}</text></view><text class="{{item.auction_pct >= 0 ? 'up' : 'down'}}">{{item.auction_pct == null ? '—' : item.auction_pct + '%'}}</text></view></view>
     <text wx:if="{{auctionError}}" class="error">{{auctionError}}</text><text wx:if="{{auction && !auction.items.length && !auctionError}}" class="muted">当前没有真实竞价名单，可能是非交易时段或权限未配置。</text>
+  </view>
+  <view class="card">
+    <view class="row"><text>历史预测复盘</text><text class="muted">只统计已到期真实结果</text></view>
+    <view wx:if="{{forecastSummary}}" class="stats"><view><text class="stat accent">{{forecastSummary.resolved || 0}}</text><text class="muted">已复盘</text></view><view><text class="stat">{{forecastSummary.pending || 0}}</text><text class="muted">待复盘</text></view><view><text class="stat {{forecastSummary.success_rate >= 50 ? 'up' : 'down'}}">{{forecastSummary.success_rate == null ? '—' : forecastSummary.success_rate + '%'}}</text><text class="muted">命中率</text></view></view>
+    <view wx:for="{{forecastItems}}" wx:key="id" class="forecast-row"><view><text>{{item.scope || item.target_name || '全市场'}}</text><text class="muted block">{{item.trade_date || item.cutoff_at || '—'}} · {{item.status || '待复盘'}}</text></view><text class="muted">{{item.source || item.model_name || '来源未标注'}}</text></view>
+    <text wx:if="{{forecastError}}" class="error">{{forecastError}}</text><text wx:if="{{!forecastSummary && !forecastError}}" class="muted">暂无历史预测复盘样本；不会把未来数据倒灌到历史判断。</text>
   </view>
   <view class="card">
     <view class="row"><text>我的个股</text><text class="muted">实时摘要 · {{holdingsSource}}</text></view>
@@ -28,3 +35,4 @@
   </view>
   <view class="card"><text>数据原则</text><text class="muted">TickFlow优先；缺失数据明确标注来源、时间和不可用状态。</text></view>
 </view>
+
