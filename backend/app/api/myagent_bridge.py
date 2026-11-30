@@ -11,6 +11,7 @@ import time
 from datetime import date, datetime, time as clock_time, timedelta
 from zoneinfo import ZoneInfo
 import httpx
+import polars as pl
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
@@ -561,7 +562,7 @@ async def _fetch_tickflow_sector_curve(request: Request, code: str, name: str, p
         matrix = series.get("matrix") or []
         buckets = series.get("buckets") or []
         if result.get("status") != "ok" or name not in names or not buckets:
-            return None
+            return await _fetch_tickflow_sector_curve_from_ths(request, code, name, period)
         values = matrix[names.index(name)]
         rows = []
         previous = None
@@ -583,7 +584,7 @@ async def _fetch_tickflow_sector_curve(request: Request, code: str, name: str, p
             })
             previous = close
         if not rows:
-            return None
+            return await _fetch_tickflow_sector_curve_from_ths(request, code, name, period)
         return {
             "sector": code, "name": name, "period": period, "rows": rows[-120:],
             "latest_time": rows[-1]["time"],
@@ -594,6 +595,82 @@ async def _fetch_tickflow_sector_curve(request: Request, code: str, name: str, p
             "notice": "由真实成分股分钟行情等权聚合，非供应商独立板块指数；无成分分钟数据时自动回退公开板块行情。",
         }
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, IndexError):
+        return await _fetch_tickflow_sector_curve_from_ths(request, code, name, period)
+
+
+async def _fetch_tickflow_sector_curve_from_ths(request: Request, code: str, name: str, period: str) -> dict | None:
+    """Use the configured THS mapping when the local dimension table is empty.
+
+    The mapping only identifies constituents.  Prices still come from the local
+    TickFlow minute repository, so this path never turns a public board quote
+    or a price change into a fake fund-flow series.
+    """
+    bucket = {"1m": 1, "5m": 5, "15m": 15, "30m": 30, "60m": 60}.get(period)
+    if bucket is None or not name:
+        return None
+    try:
+        industries, concepts = await _fetch_ths_member_maps()
+        terms = {term.casefold().replace("Ⅱ", "").strip() for term in _member_terms(code, name) if term}
+        members: dict[str, str] = {}
+        for dataset, field in ((industries, "industries"), (concepts, "concepts")):
+            for item in dataset:
+                symbol = str(item.get("symbol") or "").strip().upper()
+                labels = {str(label).casefold().replace("Ⅱ", "").strip() for label in (item.get(field) or [])}
+                if symbol and terms.intersection(labels):
+                    members[symbol.split(".")[0]] = symbol
+        symbols = list(members.values())[:500]
+        if not symbols:
+            return None
+        repo = request.app.state.repo
+        target = await asyncio.to_thread(repo.latest_minute_date_global)
+        if target is None:
+            return None
+        bars = await asyncio.to_thread(repo.get_minute_batch, symbols, target, "stock")
+        if bars is None or bars.is_empty() or not {"symbol", "datetime", "close"}.issubset(bars.columns):
+            return None
+        bars = (
+            bars.with_columns([
+                pl.col("symbol").cast(pl.Utf8).str.split(".").list.first().alias("_bare"),
+                pl.col("close").cast(pl.Float64),
+            ])
+            .filter(pl.col("_bare").is_in(list(members)))
+            .drop_nulls(["datetime", "close"])
+            .filter(pl.col("close").is_finite() & (pl.col("close") > 0))
+        )
+        if bars.is_empty():
+            return None
+        refs = bars.group_by("_bare").agg(pl.col("close").sort_by("datetime").first().alias("_ref"))
+        buckets = (
+            bars.join(refs, on="_bare", how="inner")
+            .with_columns([
+                pl.col("datetime").dt.truncate(f"{bucket}m").alias("_bucket"),
+                (pl.col("close") / pl.col("_ref") - 1.0).alias("_pct"),
+            ])
+            .group_by("_bucket")
+            .agg(pl.col("_pct").mean().alias("_pct"))
+            .sort("_bucket")
+        )
+        if buckets.is_empty():
+            return None
+        rows = []
+        for item in buckets.iter_rows(named=True):
+            pct = float(item["_pct"])
+            close = 100.0 * (1.0 + pct)
+            rows.append({
+                "time": item["_bucket"].strftime("%Y-%m-%d %H:%M"),
+                "open": close, "close": close, "high": close, "low": close,
+                "volume": None, "pct": pct * 100.0,
+            })
+        return {
+            "sector": code, "name": name, "period": period, "rows": rows[-120:],
+            "latest_time": rows[-1]["time"],
+            "fetched_at": datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(timespec="seconds"),
+            "stale": False, "provider": "tickflow_derived",
+            "source": "TickFlow分钟K + 同花顺成分映射（等权归一化，基准=100）",
+            "normalized": True,
+            "notice": f"真实成分 {len(symbols)} 只，曲线由 TickFlow 分钟K 等权聚合；资金流仍单独取可核验接口。",
+        }
+    except (OSError, httpx.HTTPError, ValueError, KeyError, TypeError, RuntimeError, AttributeError):
         return None
 
 
