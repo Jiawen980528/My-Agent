@@ -36,6 +36,17 @@ function cockpitPct(value: number | null | undefined): string {
   return `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`
 }
 
+/**
+ * Fuyao 竞价接口的单位不一致：auction_pct 已经是百分数(9.97 表示 9.97%),
+ * day0_pct/d1_pct 是小数(0.0997 表示 9.97%)。统一成百分数后再比较，避免
+ * 把“竞价强度”与“当日/次日验证”直接拿不同单位排序。
+ */
+function auctionResultPct(key: 'auction_pct' | 'day0_pct' | 'd1_pct', value: unknown): number | null {
+  const numeric = Number(value)
+  if (!Number.isFinite(numeric)) return null
+  return key === 'auction_pct' ? numeric : numeric * 100
+}
+
 /** 渲染上下文: 数据切片与交互回调(由 Dashboard 页提供, 组件不自取数据) */
 export interface WidgetCtx {
   data: OverviewMarket
@@ -152,10 +163,10 @@ function MarketCockpitWidget({ ctx }: { ctx: WidgetCtx }) {
   const directionCls = direction.includes('强') ? 'text-bull' : direction.includes('弱') ? 'text-bear' : 'text-warning'
   const auctionItems = (auction.data?.items ?? []).filter(item => Number.isFinite(Number(item.auction_pct)))
   const avgAuction = auctionItems.length ? auctionItems.reduce((sum, item) => sum + Number(item.auction_pct), 0) / auctionItems.length : null
-  const day0Values = auctionItems.map(item => Number(item.day0_pct)).filter(Number.isFinite)
-  const d1Values = auctionItems.map(item => Number(item.d1_pct)).filter(Number.isFinite)
+  const day0Values = auctionItems.map(item => auctionResultPct('day0_pct', item.day0_pct)).filter((value): value is number => value != null)
+  const d1Values = auctionItems.map(item => auctionResultPct('d1_pct', item.d1_pct)).filter((value): value is number => value != null)
   const versionRows = [
-    { label: '竞价强度', values: auctionItems.map(item => Number(item.auction_pct)) },
+    { label: '竞价强度', values: auctionItems.map(item => auctionResultPct('auction_pct', item.auction_pct)).filter((value): value is number => value != null) },
     { label: '当日收盘', values: day0Values },
     { label: '次日收盘', values: d1Values },
   ].map(item => ({ ...item, avg: item.values.length ? item.values.reduce((s, v) => s + v, 0) / item.values.length : null }))
@@ -349,7 +360,7 @@ function AuctionBenchmarkWidget({ ctx }: { ctx: WidgetCtx }) {
   }, [items])
   const benchmarkVersions = useMemo(() => {
     const build = (key: 'auction_pct' | 'day0_pct' | 'd1_pct', label: string, suffix: string) => {
-      const values = items.map(item => Number(item[key])).filter(Number.isFinite)
+      const values = items.map(item => auctionResultPct(key, item[key])).filter((value): value is number => value != null)
       if (!values.length) return { label, value: '—', average: null as number | null, detail: `暂无${suffix}复盘样本`, cls: 'text-muted' }
       const win = values.filter(value => value > 0).length / values.length * 100
       const avg = values.reduce((sum, value) => sum + value, 0) / values.length
