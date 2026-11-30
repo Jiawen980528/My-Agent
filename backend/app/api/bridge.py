@@ -205,7 +205,8 @@ def shared_context(
             # TickFlow daily batch is available; use that read-only path
             # instead of falling through to an unrelated public source.
             try:
-                end = date.today()
+                # 服务器可能运行在 UTC；交易日边界必须以北京时间为准。
+                end = datetime.now(_CN).date()
                 start = end - timedelta(days=max(40, min(days * 2, 520)))
                 frame = sync_daily_batch([qualified], start_time=datetime.combine(start, datetime.min.time(), _CN), end_time=datetime.combine(end, datetime.max.time(), _CN), batch_size=100)
                 rows = frame.filter(frame["symbol"] == qualified).sort("date").tail(days).to_dicts() if not frame.is_empty() else []
