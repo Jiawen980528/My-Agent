@@ -1,0 +1,31 @@
+from app.modules import market
+
+
+def test_daily_kline_prefers_tickflow_bridge(monkeypatch):
+    monkeypatch.setattr(market, "get_tickflow_context", lambda symbols, days: {
+        "klines": [{
+            "symbol": "159558.SZ", "source": "TickFlow Pro",
+            "rows": [{"date": "2026-11-28", "close": 1.23}],
+        }],
+    })
+    def fail_public(*args, **kwargs):
+        raise AssertionError("public daily source must not be called when TickFlow is available")
+    monkeypatch.setattr(market, "_get_json", fail_public)
+    result = market.get_daily_kline("159558", 120)
+    assert result["source"] == "TickFlow Pro"
+    assert result["bars"][0]["close"] == 1.23
+
+
+def test_one_minute_kline_prefers_tickflow_bridge(monkeypatch):
+    monkeypatch.setattr(market, "get_tickflow_portfolio", lambda path, params: {
+        "source": "TickFlow Pro", "rows": [{
+            "datetime": "2026-11-28 09:31:00", "open": 1.2, "high": 1.24,
+            "low": 1.19, "close": 1.23, "volume": 100, "amount": 123,
+        }],
+    })
+    def fail_public(*args, **kwargs):
+        raise AssertionError("public minute source must not be called when TickFlow is available")
+    monkeypatch.setattr(market, "_get_json", fail_public)
+    result = market.get_intraday_kline("159558", 1, 240, "2026-11-28")
+    assert result["realtime_level"] == "TickFlow Pro"
+    assert result["bars"][0]["close"] == 1.23

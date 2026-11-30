@@ -301,8 +301,40 @@ def _secid(symbol: str) -> str:
     return ("1." if symbol.startswith(("5", "6")) else "0.") + symbol
 
 
+def _qualified_symbol(symbol: str) -> str:
+    """Normalize a bare code for the private TickFlow bridge."""
+    code = str(symbol or "").strip().upper().replace(".SS", ".SH")
+    if "." in code:
+        return code
+    suffix = ".SH" if code.startswith(("5", "6")) else ".BJ" if code.startswith(("4", "8")) else ".SZ"
+    return code + suffix
+
+
+def _tickflow_daily_kline(symbol: str, limit: int) -> dict | None:
+    """Return a daily K-line from TickFlow when the server bridge is available."""
+    context = get_tickflow_context([_qualified_symbol(symbol)], days=max(20, min(int(limit), 200)))
+    for item in context.get("klines") or []:
+        rows = item.get("rows") or []
+        if rows:
+            return {
+                "symbol": symbol,
+                "name": item.get("name") or symbol,
+                "bars": rows[-limit:],
+                "source": item.get("source") or "TickFlow",
+                "realtime_level": item.get("source") or "TickFlow",
+            }
+    return None
+
+
 def get_daily_kline(symbol: str, limit: int = 120) -> dict:
     limit = max(20, min(int(limit), 260))
+    try:
+        tickflow = _tickflow_daily_kline(symbol, limit)
+        if tickflow:
+            return tickflow
+    except (httpx.HTTPError, ValueError, TypeError, KeyError):
+        # The public source below is an explicitly labelled fallback.
+        pass
     begin = (date.today() - timedelta(days=max(220, limit * 2))).strftime("%Y%m%d")
     try:
         data = _get_json(KLINE_URL, {
@@ -334,6 +366,26 @@ def get_intraday_kline(symbol: str, period: int = 1, limit: int = 240, trade_dat
     limit = max(20, min(int(limit), 1000))
     selected_day = date.fromisoformat(trade_date) if trade_date else date.today()
     selected = selected_day.strftime("%Y%m%d")
+    # TickFlow bridge currently exposes licensed one-minute bars.  Use it for
+    # the realtime path; public data remains the labelled fallback for other
+    # periods or when the entitlement/bridge is unavailable.
+    if period == 1:
+        try:
+            result = get_tickflow_portfolio("portfolio-minute", {
+                "symbol": _qualified_symbol(symbol), "trade_date": selected_day.isoformat(),
+            })
+            rows = [{
+                "date": row.get("datetime") or row.get("date"),
+                "open": _number(row.get("open")), "close": _number(row.get("close")),
+                "high": _number(row.get("high")), "low": _number(row.get("low")),
+                "volume": _number(row.get("volume")), "amount": _number(row.get("amount")),
+                "pct": _number(row.get("pct")), "turnover": _number(row.get("turnover")),
+            } for row in result.get("rows") or [] if str(row.get("datetime") or row.get("date") or "").startswith(selected_day.isoformat())]
+            if rows:
+                return {"symbol": symbol, "name": symbol, "period": period, "bars": rows[-limit:],
+                        "realtime_level": result.get("source") or "TickFlow"}
+        except (MarketDataError, httpx.HTTPError, ValueError, TypeError, KeyError):
+            pass
     try:
         data = _get_json(KLINE_URL, {
             "secid": _secid(symbol), "fields1": "f1,f2,f3,f4,f5,f6",
