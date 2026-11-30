@@ -12,8 +12,10 @@ const SCOPES: { key: string; label: string; desc: string; default: boolean }[] =
   { key: 'write:ext', label: '扩展数据写入', desc: '向已配置的扩展表程序化写入行数据 (会进入策略/回测数据面, 谨慎授予)', default: false },
   { key: 'read:analysis', label: '分析结果读取', desc: '策略清单与结果 / 回测报告 / 市场环境 / 告警', default: false },
   { key: 'run:backtest', label: '触发回测', desc: '提交回测 / 策略 / 因子检验任务 (受并发约束)', default: false },
-  { key: 'paper:trade', label: '模拟盘交易', desc: '模拟盘读取与下单/撤单 (写操作, 最高敏感)', default: false },
+  { key: 'paper:trade', label: '模拟盘与个人量化记录', desc: '模拟盘读取、预测复盘和个人量化记录写入；不连接券商', default: false },
 ]
+
+const MINIAPP_SCOPES = ['read:market', 'read:analysis', 'paper:trade']
 
 export function SettingsApiTokensPanel() {
   const qc = useQueryClient()
@@ -73,7 +75,19 @@ export function SettingsApiTokensPanel() {
               />
             </div>
             <div className="space-y-1.5">
-              <div className="text-[11px] text-muted">权限 (scope)</div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] text-muted">权限 (scope)</div>
+                <button
+                  type="button"
+                  onClick={() => setScopes(MINIAPP_SCOPES)}
+                  className="rounded-btn border border-accent/40 bg-accent/5 px-2 py-1 text-[10px] text-accent hover:bg-accent/10"
+                >
+                  手机 / 微信小程序权限
+                </button>
+              </div>
+              <div className="rounded-btn border border-accent/20 bg-accent/5 px-2 py-1.5 text-[10px] text-secondary">
+                手机端和微信小程序需要行情、分析、个人量化/模拟记录三类数据；点击上方按钮会自动勾选对应权限。不会开放真实交易。
+              </div>
               {SCOPES.map(s => (
                 <label key={s.key} className="flex cursor-pointer items-start gap-2 rounded-btn px-2 py-1.5 hover:bg-elevated/50">
                   <input
@@ -168,3 +182,4 @@ export function SettingsApiTokensPanel() {
     </div>
   )
 }
+
