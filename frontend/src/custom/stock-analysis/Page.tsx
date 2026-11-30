@@ -148,7 +148,7 @@ export function StockAnalysis() {
                 hint="搜索代码或名称,查看日 K 与关键价位,并可让 AI 进行技术面 / 基本面 / 财务面 / 消息面四维综合分析。"
               />
             ) : (
-              <StockAnalysisBoard symbol={symbol} />
+              <StockAnalysisBoard symbol={symbol} name={name} />
             )}
           </div>
           <HistorySidebar />
@@ -186,7 +186,7 @@ export function StockAnalysis() {
 }
 
 // ===== 分析看板:日 K + 关键价位 =====
-function StockAnalysisBoard({ symbol }: { symbol: string }) {
+function StockAnalysisBoard({ symbol, name }: { symbol: string; name?: string }) {
   const kline = useQuery({
     // QK 集中键 (start/end 空串 = 滚动最近窗口, 无日期边界)。收益: 键进集中
     // 管理, 且 useQuoteStream 的焦点股增量合并对无边界键生效 — 此前私拼 3 元
@@ -231,6 +231,20 @@ function StockAnalysisBoard({ symbol }: { symbol: string }) {
     enabled: !!symbol,
     refetchInterval: 60_000,
     staleTime: 30_000,
+  })
+
+  const newsQ = useQuery({
+    queryKey: ['stock-analysis-news', symbol, name],
+    queryFn: async () => {
+      const params = new URLSearchParams({ interval: '5', symbol })
+      if (name) params.set('name', name)
+      const response = await fetch(`/quant/api/myagent/quant/news?${params.toString()}`, { credentials: 'include' })
+      if (!response.ok) throw new Error(`个股新闻请求失败 ${response.status}`)
+      return response.json() as Promise<{ items?: Array<{ title: string; url: string; source?: string; published_at?: string; bias?: string; watch_reason?: string }>; status?: string; notice?: string; source?: string }>
+    },
+    enabled: !!symbol,
+    refetchInterval: 180_000,
+    staleTime: 120_000,
   })
 
   if (kline.isLoading) {
@@ -295,6 +309,10 @@ function StockAnalysisBoard({ symbol }: { symbol: string }) {
             <div className="flex items-baseline gap-2 font-mono text-xs"><span>{minuteLast?.close == null ? '—' : minuteLast.close.toFixed(3)}</span><span className={minutePct == null ? 'text-muted' : minutePct >= 0 ? 'text-bull' : 'text-bear'}>{minutePct == null ? '—' : `${minutePct >= 0 ? '+' : ''}${minutePct.toFixed(2)}%`}</span><span className="text-[10px] text-muted">{minuteLast?.datetime ?? '暂无时间'}</span></div>
           </div>
           {minuteRows.length ? <div className="overflow-x-auto"><MiniIntraday rows={minuteRows} prevClose={minutePrevClose} changePct={minutePct == null ? null : minutePct / 100} width={760} height={150} volume /></div> : <div className="flex h-24 items-center justify-center text-[10px] text-muted">{minuteQ.isLoading ? '读取实时分时…' : '暂无真实分时数据；不会用日 K 插值替代'}</div>}
+        </section>
+        <section className="mb-3 rounded-lg border border-border/40 bg-base/20 px-3 py-2" aria-label="个股相关新闻">
+          <div className="mb-1 flex items-center justify-between gap-2"><b className="text-[11px]">个股相关新闻</b><span className="text-[10px] text-muted">{newsQ.data?.source ?? '公开新闻'} · 标题初判</span></div>
+          {newsQ.data?.items?.length ? <div className="space-y-1">{newsQ.data.items.slice(0, 4).map((item, index) => <a key={`${item.url}-${index}`} href={item.url} target="_blank" rel="noopener noreferrer" className="block rounded bg-surface/50 px-2 py-1 hover:bg-elevated"><div className="flex items-start justify-between gap-2"><span className="line-clamp-2 text-[10px]">{item.title}</span><span className={item.bias === '可能利好' ? 'shrink-0 text-bull' : item.bias === '可能利空' ? 'shrink-0 text-bear' : 'shrink-0 text-muted'}>{item.bias ?? '待判断'}</span></div><div className="mt-0.5 text-[9px] text-muted">{item.source ?? '来源未知'} · {item.published_at ?? '时间未知'}{item.watch_reason ? ` · ${item.watch_reason}` : ''}</div></a>)}</div> : <div className="py-2 text-center text-[10px] text-muted">{newsQ.isLoading ? '读取个股新闻…' : newsQ.data?.notice ?? '暂无命中个股新闻；可查看市场新闻页获取背景信息。'}</div>}
         </section>
         <AnalysisKChart
           rows={rows}

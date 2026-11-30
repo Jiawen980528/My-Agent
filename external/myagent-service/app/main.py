@@ -1099,8 +1099,10 @@ def quant_portfolio_board(symbol: str, trade_date: str | None = None):
         raise HTTPException(status_code=502, detail="板块行情暂不可用") from exc
 
 @app.get("/api/quant/news", dependencies=[Depends(require_auth)])
-def quant_market_news(interval: int = 5):
-    return quant_news.headlines(db.list_quant_holdings(), interval)
+def quant_market_news(interval: int = 5, symbol: str = "", name: str = ""):
+    if len(symbol) > 32 or len(name) > 80:
+        raise HTTPException(status_code=400, detail="个股代码或名称过长")
+    return quant_news.headlines(db.list_quant_holdings(), interval, symbol, name)
 
 @app.get("/api/quant/news/reviews", dependencies=[Depends(require_auth)])
 def quant_news_reviews(url: str | None = None, limit: int = 200):

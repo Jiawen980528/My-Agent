@@ -179,3 +179,20 @@ def test_news_review_is_append_only_and_returned_with_headlines(monkeypatch, tmp
     monkeypatch.setattr(quant_news, "refresh_news", lambda: {"status": "ok", "fetched": 0})
     feed = quant_news.headlines([], interval_minutes=15)
     assert feed["items"][0]["reviews"][0]["result"] == "positive"
+
+
+def test_headlines_can_scope_to_an_individual_stock_without_writing_holdings(monkeypatch, tmp_path):
+    _use_temp_db(monkeypatch, tmp_path)
+    rows = [
+        ("https://example.test/stock", "半导体设备ETF易方达获批新产品", "test", "2026-11-29T09:30:00+08:00", "2026-11-29T09:31:00+08:00"),
+        ("https://example.test/market", "沪深市场成交额回升", "test", "2026-11-29T09:29:00+08:00", "2026-11-29T09:31:00+08:00"),
+    ]
+    with db.session() as connection:
+        connection.executemany(
+            "INSERT INTO quant_news_items(url,title,source,published_at,fetched_at) VALUES(?,?,?,?,?)", rows,
+        )
+    monkeypatch.setattr(quant_news, "refresh_news", lambda: {"status": "ok", "fetched": 0})
+    feed = quant_news.headlines([], interval_minutes=15, focus_symbol="159558.SZ", focus_name="半导体设备ETF易方达")
+    assert [item["url"] for item in feed["items"]] == ["https://example.test/stock"]
+    assert feed["items"][0]["matched_holdings"] == ["半导体设备ETF易方达"]
+    assert db.list_quant_holdings() == []

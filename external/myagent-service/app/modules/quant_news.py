@@ -157,7 +157,7 @@ def classify_headline(title: str, held_sectors: tuple[str, ...] = ()) -> dict:
     return {"bias": bias, "bias_reason": cue, "sector_names": sectors}
 
 
-def headlines(holdings: list[dict], interval_minutes: int = 5) -> dict:
+def headlines(holdings: list[dict], interval_minutes: int = 5, focus_symbol: str = "", focus_name: str = "") -> dict:
     interval_minutes = max(1, min(15, interval_minutes))
     with db.session() as connection:
         newest = connection.execute("SELECT MAX(fetched_at) FROM quant_news_items").fetchone()[0]
@@ -170,13 +170,22 @@ def headlines(holdings: list[dict], interval_minutes: int = 5) -> dict:
     reviews = {}
     for review in db.list_quant_news_reviews(limit=1000):
         reviews.setdefault(review["url"], []).append(review)
-    names = tuple(sorted({str(x.get("name") or "").strip() for x in holdings if x.get("name")}))
+    focus_symbol = str(focus_symbol or "").strip()
+    focus_name = str(focus_name or "").strip()
+    scoped_holdings = list(holdings)
+    if focus_symbol or focus_name:
+        # 个股页使用临时研究上下文，不写入真实持仓表。
+        scoped_holdings.append({"symbol": focus_symbol, "name": focus_name})
+    names = tuple(sorted({str(x.get("name") or "").strip() for x in scoped_holdings if x.get("name")}))
+    symbols = tuple(sorted({str(x.get("symbol") or "").strip() for x in scoped_holdings if x.get("symbol")}))
     held_sectors = tuple(sorted({str(x.get("sector") or "").strip() for x in holdings if x.get("sector")}))
     items = []
     counts: dict[str, Counter] = {name: Counter() for name in _SECTOR_NAMES}
     for row in stored:
         title = row["title"]
         matched_holdings = [name for name in names if len(name) >= 2 and name in title]
+        if focus_symbol and focus_symbol in title and focus_symbol not in matched_holdings:
+            matched_holdings.append(focus_symbol)
         matched_sectors = [name for name in held_sectors if len(name) >= 2 and name in title]
         classification = classify_headline(title, held_sectors)
         market = [term for term in _MARKET_TERMS if term in title]
@@ -184,6 +193,7 @@ def headlines(holdings: list[dict], interval_minutes: int = 5) -> dict:
                      else "市场相关" if market else "其他")
         item = {**row, **classification, "relevance": relevance,
                 "matched_holdings": matched_holdings, "matched_sectors": matched_sectors,
+                "focus_symbol": focus_symbol or None,
                 "reviews": reviews.get(row["url"], []),
                 "watch_reason": "提及持仓：" + "、".join(matched_holdings) if matched_holdings else
                     "提及板块：" + "、".join(matched_sectors) if matched_sectors else
@@ -198,6 +208,11 @@ def headlines(holdings: list[dict], interval_minutes: int = 5) -> dict:
     catalog.sort(key=lambda row: (-row["count"], row["name"]))
     newest_fetch = max((r["fetched_at"] for r in stored), default=None)
     stale = not newest_fetch or (datetime.now(timezone.utc) - datetime.fromisoformat(newest_fetch)).total_seconds() > 900
+    if focus_symbol or focus_name:
+        # 个股页优先返回明确命中个股名称/代码的新闻；若没有命中，保留市场/板块背景，避免空白页。
+        focused = [item for item in items if item["matched_holdings"]]
+        if focused:
+            items = focused
     return {"items": items, "sectors": catalog, "total_items": len(items),
             "fetched_at": newest_fetch or datetime.now(timezone.utc).isoformat(),
             "source": "东方财富 / 同花顺公开滚动新闻", "status": "unavailable" if not items else "stale" if stale else "ok",
