@@ -5,6 +5,7 @@ import { ArrowLeft, Calculator, ImagePlus, LayoutDashboard, Loader2, Plus, Save 
 import { api, type WatchlistImportCandidate } from '@/lib/api'
 import { setUiPref } from '@/lib/uiPrefs'
 import { usePreferences } from '@/lib/useSharedQueries'
+import { openStockPreview } from '@/extensions/stockPreview'
 
 type Holding = { symbol: string; name: string; sector?: string; quantity: number; cost: number; price?: number; pct?: number; profit?: number; profit_pct?: number; holding_source?: string | null; is_recorded_holding?: boolean }
 type ExternalRow = { symbol: string; name: string; last?: number | null; change_pct?: number | null; status?: string; as_of?: string | null }
@@ -216,7 +217,16 @@ function HoldingTools() {
 }
 
 function CompactHoldingsView() {
-  const navigate = useNavigate()
+  const routerNavigate = useNavigate()
+  const navigate = (to: string) => {
+    if (to.startsWith('/stock-analysis')) {
+      const url = new URL(to, window.location.origin)
+      const symbol = url.searchParams.get('symbol') || ''
+      const name = url.searchParams.get('name') || undefined
+      if (symbol && openStockPreview({ symbol, name })) return
+    }
+    routerNavigate(to)
+  }
   const preferences = usePreferences()
   const holdings = useQuery({
     queryKey: ['myagent-portfolio-compact-holdings'],
