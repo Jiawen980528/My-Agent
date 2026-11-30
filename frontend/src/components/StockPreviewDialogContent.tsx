@@ -127,6 +127,7 @@ export function StockPreviewDialogContent({ symbol, name, onClose, triggerInfo, 
     queryFn: () => previewJson<{ board?: { name?: string; code?: string; source?: string }; rows?: unknown[]; source?: string }>(`/quant/api/portfolio/board/${encodeURIComponent(symbol!)}`),
     enabled: !!symbol,
     staleTime: 30_000,
+    refetchInterval: 30_000,
   })
   const previewBoardImpact = useQuery<PortfolioBoardImpact>({
     queryKey: ['stock-preview-board-impact', symbol, previewBoard.data?.board?.code],
@@ -137,6 +138,7 @@ export function StockPreviewDialogContent({ symbol, name, onClose, triggerInfo, 
     }),
     enabled: !!previewBoard.data?.board?.code,
     staleTime: 30_000,
+    refetchInterval: 30_000,
   })
 
   const watchlist = useQuery({
