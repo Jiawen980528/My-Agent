@@ -27,7 +27,7 @@ const HOME_ONLY_WIDGETS = new Set(['paper-summary', 'portfolio-monitor'])
 // 看板首屏的最低信息集。用户可以继续拖拽、缩放和移除其它组件，
 // 但升级后不能因为旧的自定义布局而永远看不到市场情绪、板块和竞价信息。
 const COCKPIT_WIDGETS = [
-  'market-cockpit', 'radar', 'distribution', 'concept-rank', 'industry-rank',
+  'market-cockpit', 'distribution', 'concept-rank', 'industry-rank',
   'auction-benchmark', 'recommendations',
 ] as const
 
@@ -82,7 +82,6 @@ export function useDashboardLayout(): {
     // 市场优先默认布局；完整自定义布局（已包含核心窗口）仍然保留坐标。
     const incompleteCockpit = !normalized.some(item => item.t === 'market-overview')
       || !normalized.some(item => item.t === 'market-cockpit')
-      || !normalized.some(item => item.t === 'radar')
       || !normalized.some(item => item.t === 'auction-benchmark')
       || !normalized.some(item => item.t === 'recommendations')
     const customWindows = sanitizeHomeItems(normalized.filter(item =>
