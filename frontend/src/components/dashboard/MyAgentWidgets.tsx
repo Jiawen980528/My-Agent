@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { MiniIntraday } from '@/components/stock-table/MiniIntraday'
 import type { MinuteKlineRow } from '@/lib/api'
+import { openStockPreview } from '@/extensions/stockPreview'
 
 const API = '/quant/api/myagent/quant'
 const MYAGENT_ROOT = '/quant/api/myagent'
@@ -190,7 +191,15 @@ export function HoldingsWidget() {
       const impactTone = boardPct == null ? 'text-muted' : boardPct > 0 ? 'text-bull' : boardPct < 0 ? 'text-bear' : 'text-warning'
       const leader = impact?.leaders?.[0]
       return <div key={x.symbol} className="mt-2 grid w-full grid-cols-[minmax(0,1fr)_112px_auto_auto] items-center gap-2 border-t border-border pt-2 text-left text-xs">
-      <Link to={`/stock-analysis?symbol=${encodeURIComponent(x.symbol)}`} className="min-w-0 text-left hover:text-accent" title="进入独立个股分析页">
+      <Link
+        to={`/stock-analysis?symbol=${encodeURIComponent(x.symbol)}&name=${encodeURIComponent(x.name)}`}
+        onClick={event => {
+          // 看板小窗先打开实时分时/K线悬浮窗；宿主未挂载时保留独立分析页兜底。
+          if (openStockPreview({ symbol: x.symbol, name: x.name, navList: rows.map(row => ({ symbol: row.symbol, name: row.name })) })) event.preventDefault()
+        }}
+        className="min-w-0 text-left hover:text-accent"
+        title="打开实时分时/K线小窗；无法弹出时进入独立个股分析页"
+      >
       <span className="min-w-0"><b className="block truncate">{x.name} <span className="font-normal text-muted">{x.symbol}</span></b><span className="text-[10px] text-muted">{x.sector || impact?.board?.name || '待绑定'} · {x.quantity} 股 · 成本 {Number(x.cost).toFixed(2)}</span><span className={`block truncate text-[9px] ${impactTone}`}>{impactLabel} {boardPct == null ? '' : `${signed(boardPct)}%`} · 龙头 {leader?.name || '不可用'}{leader?.pct == null ? '' : ` ${signed(Number(leader.pct))}%`} · 情绪 {impact?.market?.score == null ? '—' : `${impact.market.score} ${impact.market.label || ''}`}</span></span>
       </Link>
       <span className="w-28 overflow-hidden"><MiniIntraday rows={minuteRows(minute.data, x.symbol)} prevClose={x.price != null && x.pct != null ? Number(x.price) / (1 + Number(x.pct) / 100) : null} changePct={x.pct != null ? Number(x.pct) / 100 : null} width={112} height={44} volume /><small className="block truncate text-[9px] text-muted">{minute.data?.source || (minute.isLoading ? '分时读取中…' : '暂无真实分时')}</small></span>
