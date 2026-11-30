@@ -155,7 +155,7 @@ export function MarketOverviewWidget({ data, tradeDate }: { data: OverviewMarket
   }, [data, hasMarketSnapshot, state.label, volume.data?.current_vs_historical_median_pct])
   const marketStats = useMemo(() => [
     { label: '今日市场状态', value: state.label, sub: state.detail, cls: state.cls },
-    { label: '当前成交额', value: hasMarketSnapshot ? fmtBigNum(data.amount.total) : '不可用', sub: hasMarketSnapshot ? '点击右侧预测' : '未连接实时行情', cls: 'text-foreground' },
+    { label: '当前成交额', value: hasMarketSnapshot ? fmtBigNum(data.amount.total) : '不可用', sub: hasMarketSnapshot ? '全市场实时快照' : '未连接实时行情', cls: 'text-foreground' },
     { label: '上涨 / 下跌', value: hasMarketSnapshot ? `${data.breadth.up} / ${data.breadth.down}` : '不可用', sub: hasMarketSnapshot ? `上涨率 ${data.breadth.up_pct.toFixed(1)}%` : '未取得市场广度', cls: 'text-foreground' },
     { label: '涨停 / 跌停', value: hasMarketSnapshot ? `${data.limit.limit_up} / ${data.limit.limit_down}` : '不可用', sub: hasMarketSnapshot ? `封板率 ${(data.limit.seal_rate ?? 0).toFixed(0)}%` : '未取得涨跌停数据', cls: 'text-foreground' },
     { label: '市场情绪', value: hasMarketSnapshot ? `${data.emotion.score}` : '不可用', sub: hasMarketSnapshot ? data.emotion.label : '未取得市场情绪', cls: 'text-foreground' },
@@ -167,9 +167,11 @@ export function MarketOverviewWidget({ data, tradeDate }: { data: OverviewMarket
       key: 'model',
       label: '量化模型',
       version: 'MarketFlow v1',
-      status: volume.data?.status === 'ok' ? '已计算' : volume.isLoading ? '读取中' : '不可用',
+      status: volume.data?.status === 'ok' ? '已计算' : volume.data?.status === 'partial' ? '覆盖不足' : volume.isLoading ? '读取中' : '不可用',
       detail: volume.data?.status === 'ok'
         ? `全天 ${forecastText(volume.data.forecast_amount)} · 区间 ${forecastText(volume.data.forecast_low)}–${forecastText(volume.data.forecast_high)}`
+        : volume.data?.status === 'partial'
+          ? (volume.data.coverage_notice ?? '分钟分区覆盖不足，不能代表全市场')
         : (volume.data?.reason ?? '需要真实分钟成交额和历史同期样本'),
       cls: volume.data?.status === 'ok' ? 'text-accent' : 'text-warning',
     },
@@ -381,7 +383,7 @@ export function MarketOverviewWidget({ data, tradeDate }: { data: OverviewMarket
                     {item.status === 'pending' ? <><input aria-label={`${item.trade_date}真实收盘成交额`} value={actualAmounts[item.id] || ''} onChange={event => setActualAmounts(current => ({ ...current, [item.id]: event.target.value }))} placeholder="真实收盘额" inputMode="decimal" className="w-24 rounded border border-border bg-surface px-1 py-0.5" /><button type="button" onClick={() => resolveForecastReview(item.id)} className="text-accent">复盘</button></> : <span className="text-muted">实际 {forecastText(item.actual_amount)}</span>}
                   </div>)}
                 </div>}
-              </> : <p className="text-[10px] text-muted">{volume.isLoading ? '正在读取真实分钟成交额…' : volume.data?.reason ?? '预测暂不可用，需要当前日和至少3个可比交易日的分钟成交额。'}</p>}
+              </> : <p className={cn('text-[10px]', volume.data?.status === 'partial' ? 'text-warning' : 'text-muted')}>{volume.isLoading ? '正在读取真实分钟成交额…' : volume.data?.status === 'partial' ? (volume.data.coverage_notice ?? `分钟分区仅覆盖 ${volume.data.covered_symbol_count ?? '—'}/${volume.data.symbol_count ?? '—'} 只标的，暂不作为全市场预测。`) : volume.data?.reason ?? '预测暂不可用，需要当前日和至少3个可比交易日的分钟成交额。'}</p>}
             </div>}
             {forecastTab === 'ai' && <div className="space-y-1.5 text-[11px]">
               <button type="button" onClick={runAI} disabled={generating} className="inline-flex items-center gap-1 rounded bg-accent px-2 py-1 text-[10px] text-white disabled:opacity-50"><Bot className="h-3 w-3" />{generating ? 'AI生成中…' : '生成本地AI预测'}</button>

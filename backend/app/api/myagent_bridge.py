@@ -247,6 +247,21 @@ async def market_volume_forecast(request: Request, trade_date: date | None = Que
         result["source"] = f"{selected_minute_source()}全市场分钟分区"
         result["forecast_window"] = "当前数据时点 → 当日收盘"
         result["generated_at"] = datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(timespec="seconds")
+        coverage_pct = round((covered_symbols / symbol_count) * 100, 2) if symbol_count else 0.0
+        # The calculation can be mathematically valid while the persisted
+        # minute partition only covers a small subset of the universe.  Do
+        # not label that result as a full-A forecast: the dashboard must fail
+        # closed instead of presenting a partial sample as market-wide data.
+        full_market = bool(symbol_count and covered_symbols >= max(100, int(symbol_count * 0.8)))
+        result["coverage_pct"] = coverage_pct
+        result["full_market"] = full_market
+        result["coverage_notice"] = (
+            "分钟分区覆盖达到全市场口径，可用于全A成交额预测。"
+            if full_market else
+            f"分钟分区仅覆盖 {covered_symbols}/{symbol_count} 只标的，暂不可作为全A成交额预测。"
+        )
+        if result.get("status") == "ok" and not full_market:
+            result["status"] = "partial"
         return {
             **result,
             "trade_date": selected.isoformat(),

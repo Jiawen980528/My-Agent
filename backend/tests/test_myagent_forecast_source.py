@@ -47,3 +47,26 @@ def test_market_forecast_reports_selected_minute_source(monkeypatch):
     ))
 
     assert result["source"] == "CustomMinute全市场分钟分区"
+
+
+def test_market_forecast_marks_small_partition_as_partial(monkeypatch):
+    repo = SimpleNamespace(
+        get_instruments_asset=lambda _asset: pl.DataFrame({"symbol": [f"600{i:03d}.SH" for i in range(200)]}),
+        get_minute_amount_summary=lambda *_args, **_kwargs: (
+            pl.DataFrame({"datetime": ["2026-11-08 09:31"], "amount": [100.0]}), 4,
+        ),
+    )
+    monkeypatch.setattr(myagent_bridge, "forecast_market_amount", lambda *_args: {
+        "status": "ok", "forecast_amount": 200.0,
+    })
+    monkeypatch.setattr(myagent_bridge, "selected_minute_source", lambda: "CustomMinute")
+
+    result = asyncio.run(myagent_bridge.market_volume_forecast(
+        _request(repo), trade_date=date(2026, 11, 8),
+    ))
+
+    assert result["status"] == "partial"
+    assert result["covered_symbol_count"] == 4
+    assert result["symbol_count"] == 200
+    assert result["full_market"] is False
+    assert result["coverage_pct"] == 2.0

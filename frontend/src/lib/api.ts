@@ -590,7 +590,7 @@ export interface ExternalMarketContext {
 
 /** 全市场成交额预测。预测只能建立在真实分钟成交额和可比历史交易日之上。 */
 export interface MarketVolumeForecast {
-  status: 'ok' | 'unavailable'
+  status: 'ok' | 'partial' | 'unavailable'
   trade_date?: string
   as_of?: string
   forecast_window?: string
@@ -605,6 +605,9 @@ export interface MarketVolumeForecast {
   scope?: string
   covered_symbol_count?: number
   symbol_count?: number
+  coverage_pct?: number
+  full_market?: boolean
+  coverage_notice?: string
   historical_days_available?: number
   prior_session_amount?: number
   historical_median_amount?: number
