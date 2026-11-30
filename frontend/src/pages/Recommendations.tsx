@@ -148,10 +148,21 @@ export function Recommendations() {
   const scan = async () => {
     setLoading(true); setError('')
     try {
-      const response = await fetch(`${API}/scan`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...criteria, force: true }) })
-      const body = await response.json() as ScanResult & { detail?: string }
+      // 全市场 TickFlow 批量扫描可能跨越多个限流窗口，使用后台任务
+      // 避免浏览器/反向代理在同步等待期间超时；默认复用服务端短缓存。
+      const response = await fetch(`${API}/scan/start`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...criteria, force: false }) })
+      const body = await response.json() as { job_id?: string; status?: string; detail?: string }
       if (!response.ok) throw new Error(body.detail || `扫描失败 ${response.status}`)
-      setResult(body)
+      if (!body.job_id) throw new Error('扫描任务未创建')
+      for (let attempt = 0; attempt < 360; attempt += 1) {
+        await new Promise(resolve => window.setTimeout(resolve, 1000))
+        const jobResponse = await fetch(`${API}/scan/job/${body.job_id}`, { credentials: 'include' })
+        const job = await jobResponse.json() as { status?: string; result?: ScanResult; error?: string; detail?: string }
+        if (!jobResponse.ok) throw new Error(job.detail || `扫描任务读取失败 ${jobResponse.status}`)
+        if (job.status === 'complete' && job.result) { setResult(job.result); return }
+        if (job.status === 'failed') throw new Error(job.error || '扫描失败')
+      }
+      throw new Error('扫描时间超过6分钟，任务仍在后台运行；可稍后刷新历史结果')
     } catch (cause) { setError(cause instanceof Error ? cause.message : '扫描失败') } finally { setLoading(false) }
   }
   const normalizeCode = (value?: string) => String(value || '').replace(/\D/g, '').slice(-6)
