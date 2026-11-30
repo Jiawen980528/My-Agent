@@ -21,7 +21,7 @@
   </view>
   <view class="card">
     <view class="row"><text>集合竞价风向标</text><text class="muted">真实数据 · 不用涨跌幅代替量能</text></view>
-    <view wx:if="{{auctionVersions.length}}" class="version-grid"><view wx:for="{{auctionVersions}}" wx:key="label" class="version-card"><text class="muted">{{item.label}}</text><text class="{{item.tone}} value">{{item.value}}</text><text class="muted small">{{item.detail}}</text></view></view>
+    <view wx:if="{{auctionVersions.length}}" class="version-grid"><view wx:for="{{auctionVersions}}" wx:key="label" class="version-card"><view class="row"><text class="muted">{{item.label}}</text><text wx:if="{{item.strongest}}" class="accent small">当前最强</text></view><text class="{{item.tone}} value">{{item.value}}</text><text class="muted small">{{item.detail}}</text></view></view>
     <view wx:if="{{auction && auction.items && auction.items.length}}"><view wx:for="{{auction.items}}" wx:key="thscode" class="auction-row"><view><text>{{item.name || item.thscode}}</text><text class="muted block">{{item.tags_text}}</text></view><text class="{{item.auction_pct >= 0 ? 'up' : 'down'}}">{{item.auction_pct == null ? '—' : item.auction_pct + '%'}}</text></view></view>
     <text wx:if="{{auctionError}}" class="error">{{auctionError}}</text><text wx:if="{{auction && !auction.items.length && !auctionError}}" class="muted">当前没有真实竞价名单，可能是非交易时段或权限未配置。</text>
   </view>

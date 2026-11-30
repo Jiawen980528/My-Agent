@@ -1,5 +1,13 @@
 const { request, requestCore } = require('../../utils/api')
 const app = getApp()
+function auctionResultPct(key, raw) {
+  const value = Number(raw)
+  if (!Number.isFinite(value)) return null
+  // Fuyao 的竞价字段是百分数，日收盘/次日收盘字段是小数收益率。
+  // 统一成百分数后再做版本比较，避免 0.02 被误当成 2%。
+  if (key === 'auction_pct') return value
+  return Math.abs(value) <= 1.5 ? value * 100 : value
+}
 Page({
   data: { token: '', status: '未验证', statusClass: 'muted', market: null, marketOverview: null, marketVolume: null, marketGuide: '', marketAmountText: '不可用', volumeForecastText: '不可用', volumePriorText: '—', volumeMedianText: '—', sectorSummaries: [], marketError: '', marketBars: [], marketLeadingBars: [], marketLeadingCoverage: 0, hasLeadingLine: false, marketCurveSource: '', marketCurveError: '', holdings: [], holdingsSource: '', holdingsError: '', auction: null, auctionVersions: [], auctionError: '', forecastSummary: null, forecastItems: [], forecastError: '' },
   onShow() {
@@ -52,13 +60,15 @@ Page({
         auction.items = (auction.items || []).map(item => ({ ...item, tags_text: (item.tags || []).join(' · ') }))
         const defs = [['竞价强度', 'auction_pct'], ['当日收盘验证', 'day0_pct'], ['次日收盘验证', 'd1_pct']]
         const auctionVersions = defs.map(([label, key]) => {
-          const values = auction.items.map(item => Number(item[key])).filter(value => Number.isFinite(value))
+          const values = auction.items.map(item => auctionResultPct(key, item[key])).filter(value => value != null)
           if (!values.length) return { label, value: '—', detail: '暂无真实复盘样本', tone: 'muted' }
           const avg = values.reduce((sum, value) => sum + value, 0) / values.length
           const positive = values.filter(value => value > 0).length / values.length * 100
-          return { label, value: `${avg >= 0 ? '+' : ''}${avg.toFixed(2)}%`, detail: `${values.length}个样本 · 正收益 ${positive.toFixed(0)}%`, tone: avg >= 0 ? 'up' : 'down' }
-        })
-        this.setData({ auction, auctionVersions, auctionError: '' })
+          return { label, value: `${avg >= 0 ? '+' : ''}${avg.toFixed(2)}%`, detail: `${values.length}个样本 · 正收益 ${positive.toFixed(0)}%`, tone: avg >= 0 ? 'up' : 'down', avg }
+        }).sort((a, b) => (b.avg ?? -Infinity) - (a.avg ?? -Infinity))
+        const strongestIndex = auctionVersions.findIndex(item => item.avg != null)
+        const rankedVersions = auctionVersions.map((item, index) => ({ ...item, strongest: index === strongestIndex && item.avg != null }))
+        this.setData({ auction, auctionVersions: rankedVersions, auctionError: '' })
       })
       .catch(error => this.setData({ auction: null, auctionError: error.message || '集合竞价数据暂不可用' }))
   },
