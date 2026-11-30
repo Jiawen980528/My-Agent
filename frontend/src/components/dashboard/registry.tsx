@@ -598,10 +598,10 @@ export function minSizeOf(t: WidgetType): { w: number; h: number } {
  * 导致「恢复默认」的 JSON 等值判断永不成立、每次都落 blob 而非 null。 */
 export const DEFAULT_LAYOUT: DashboardItem[] = [
   { i: 'indices', t: 'indices', x: 0, y: 0, w: 12, h: 2 },
-  { i: 'market-cockpit', t: 'market-cockpit', x: 0, y: 2, w: 12, h: 20 },
+  // 市场判断占左侧主区，右侧固定保留个人持仓实时小窗；个股详情仍在独立页面打开。
+  { i: 'market-cockpit', t: 'market-cockpit', x: 0, y: 2, w: 8, h: 20 },
+  { i: 'holdings', t: 'holdings', x: 8, y: 2, w: 4, h: 20 },
   { i: 'market-overview', t: 'market-overview', x: 0, y: 22, w: 8, h: 18 },
-  // 首屏右侧固定留出个人个股摘要；完整个股行情通过点击进入独立个股页。
-  { i: 'holdings', t: 'holdings', x: 8, y: 22, w: 4, h: 10 },
   { i: 'distribution', t: 'distribution', x: 8, y: 32, w: 4, h: 8 },
   { i: 'concept-rank', t: 'concept-rank', x: 0, y: 40, w: 4, h: 10 },
   { i: 'industry-rank', t: 'industry-rank', x: 4, y: 40, w: 4, h: 10 },
