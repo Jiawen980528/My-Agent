@@ -122,6 +122,10 @@ git pull
 
 > 用方式 A 镜像直跑(无本地仓库)的用户:`docker pull ghcr.io/shy3130/tick-stock-panel:latest` 后删除旧容器重跑;compose 换 `image:` 的用户执行 `docker compose pull && docker compose up -d`。
 
+### 源码目录与运行容器不一致时
+
+如果现有容器是由固定镜像启动、且没有把 `backend/app` 挂载到容器内，直接修改宿主机源码不会改变正在运行的后端。发布后端时必须执行 `docker compose build app && docker compose up -d app`（或重新创建容器），再检查 `/health`；只更新 `frontend/dist` 的静态页面可以沿用 `docker-compose.prod.yml` 的静态目录挂载。不要只重启旧容器来代替重建，否则容器仍会运行旧镜像中的后端代码。
+
 > ⚠️ **方式 A 重建容器时必须保留 `-e DATA_DIR=/app/data` 与原有的宿主机数据目录挂载。** 更换启动目录时,相对的 `${PWD}/data` 也会指向另一份数据;建议使用固定宿主机绝对路径。自定义容器数据目录时,环境变量和挂载目标须一致。
 
 ### Docker 升级前核对数据目录
