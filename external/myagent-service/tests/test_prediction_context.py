@@ -1,8 +1,9 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from dataclasses import replace
 
 from app import db, main
 from app.modules import quant_news
+from fastapi import HTTPException
 
 
 def _use_temp_db(monkeypatch, tmp_path):
@@ -61,6 +62,20 @@ def test_prediction_context_does_not_substitute_current_data_for_board_name(monk
     assert result["bars"] == []
     assert result["source"] == "unavailable"
     assert any("未用当前数据替代" in warning for warning in result["warnings"])
+
+
+def test_prediction_context_rejects_future_cutoff(monkeypatch, tmp_path):
+    _use_temp_db(monkeypatch, tmp_path)
+    future = (datetime.now().astimezone().replace(microsecond=0) + timedelta(minutes=5)).isoformat()
+    try:
+        main.quant_prediction_context(main.QuantPredictionContextRequest(
+            target_kind="stock", target_key="000001.SZ", cutoff_at=future,
+        ))
+    except HTTPException as exc:
+        assert exc.status_code == 400
+        assert "不能晚于服务端当前时间" in str(exc.detail)
+    else:
+        raise AssertionError("future cutoff must be rejected")
 
 
 def test_shadow_preview_uses_confirmed_holdings_without_writing_records(monkeypatch, tmp_path):

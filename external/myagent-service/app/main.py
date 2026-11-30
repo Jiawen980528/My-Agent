@@ -931,6 +931,12 @@ def quant_prediction_context(req: QuantPredictionContextRequest):
     cutoff_dt = _prediction_datetime(req.cutoff_at)
     if cutoff_dt is None:
         raise HTTPException(status_code=400, detail="预测截点格式无效")
+    # 历史截点研究不能把尚未发生的时间当成已经可取得的数据边界。
+    # 允许极小的时钟误差，但拒绝明显晚于服务端当前时间的截点，避免
+    # 误把当前行情、新闻和复盘样本包装成“历史上下文”。
+    now_dt = datetime.now().astimezone()
+    if cutoff_dt > now_dt.replace(microsecond=0):
+        raise HTTPException(status_code=400, detail="预测截点不能晚于服务端当前时间；未来时间只能作为预测周期，不能作为历史输入截点")
     cutoff_date = cutoff_dt.date().isoformat()
     code_match = re.search(r"(?<!\d)(\d{6})(?:\.(?:SH|SZ|BJ|SS))?", req.target_key.upper())
     bars: list[dict] = []
@@ -990,6 +996,7 @@ def quant_prediction_context(req: QuantPredictionContextRequest):
     news = [item for _, item in sorted(news_rows, key=lambda item: item[0], reverse=True)[:100]]
     return {
         "target_kind": req.target_kind, "target_key": req.target_key, "cutoff_at": req.cutoff_at,
+        "cutoff_at_normalized": cutoff_dt.isoformat(), "server_time": now_dt.isoformat(),
         "source": source, "bars": bars, "sentiment": sentiment[-30:], "news": news,
         "learning_history": learning_history,
         "warnings": warnings, "future_data_excluded": True,
