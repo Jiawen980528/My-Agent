@@ -9,6 +9,7 @@ import { StockPreviewDialog } from '@/components/StockPreviewDialog'
 import { LastStockChip } from '@/components/LastStockChip'
 import { AnalysisKChart, type PriceLevel, type LevelType } from '@/components/stock-analysis/AnalysisKChart'
 import { PriceAlertDialog } from '@/components/stock-analysis/PriceAlertDialog'
+import { MiniIntraday } from '@/components/stock-table/MiniIntraday'
 import { api } from '@/lib/api'
 import { useLastStock } from '@/lib/useLastStock'
 import { QK } from '@/lib/queryKeys'
@@ -206,6 +207,14 @@ function StockAnalysisBoard({ symbol }: { symbol: string }) {
     staleTime: 60_000,
   })
 
+  const minuteQ = useQuery({
+    queryKey: ['stock-analysis-realtime-minute', symbol],
+    queryFn: () => api.klineMinute(symbol, undefined, true),
+    enabled: !!symbol,
+    refetchInterval: 30_000,
+    staleTime: 20_000,
+  })
+
   if (kline.isLoading) {
     return <div className="flex items-center justify-center py-20"><Loader2 className="h-5 w-5 animate-spin text-muted" /></div>
   }
@@ -232,6 +241,10 @@ function StockAnalysisBoard({ symbol }: { symbol: string }) {
   const prev = rows[rows.length - 2]
   const curClose = levelsQ.data?.close
   const isUp = prev ? (last.close >= prev.close) : (last.close >= last.open)
+  const minuteRows = minuteQ.data?.rows ?? []
+  const minuteLast = minuteRows.at(-1)
+  const minutePrevClose = minuteQ.data?.prev_close ?? null
+  const minutePct = minuteLast && minutePrevClose ? (minuteLast.close / minutePrevClose - 1) * 100 : null
 
   return (
     <div className="rounded-card border border-border/60 bg-surface/40 overflow-hidden">
@@ -252,6 +265,13 @@ function StockAnalysisBoard({ symbol }: { symbol: string }) {
         </div>
       </div>
       <div className="p-3">
+        <section className="mb-3 rounded-lg border border-border/40 bg-base/20 px-3 py-2" aria-label="实时分时">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2"><b className="text-[11px]">实时分时</b><span className="text-[10px] text-muted">30 秒刷新 · {minuteQ.data?.source === 'live' ? '实时源' : minuteQ.data?.source === 'local' ? '本地 TickFlow' : '等待真实数据'}</span></div>
+            <div className="flex items-baseline gap-2 font-mono text-xs"><span>{minuteLast?.close == null ? '—' : minuteLast.close.toFixed(3)}</span><span className={minutePct == null ? 'text-muted' : minutePct >= 0 ? 'text-bull' : 'text-bear'}>{minutePct == null ? '—' : `${minutePct >= 0 ? '+' : ''}${minutePct.toFixed(2)}%`}</span><span className="text-[10px] text-muted">{minuteLast?.datetime ?? '暂无时间'}</span></div>
+          </div>
+          {minuteRows.length ? <div className="overflow-x-auto"><MiniIntraday rows={minuteRows} prevClose={minutePrevClose} changePct={minutePct == null ? null : minutePct / 100} width={760} height={150} volume /></div> : <div className="flex h-24 items-center justify-center text-[10px] text-muted">{minuteQ.isLoading ? '读取实时分时…' : '暂无真实分时数据；不会用日 K 插值替代'}</div>}
+        </section>
         <AnalysisKChart
           rows={rows}
           levels={levels}
