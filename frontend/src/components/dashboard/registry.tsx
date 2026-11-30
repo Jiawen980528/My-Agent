@@ -173,7 +173,7 @@ function MarketCockpitWidget({ ctx }: { ctx: WidgetCtx }) {
     ? `全天 ${fmtBigNum(volume.data.forecast_amount ?? 0)} · ${cockpitPct(volume.data.current_vs_prior_pct)} / ${cockpitPct(volume.data.current_vs_historical_median_pct)}`
     : volume.data?.status === 'partial'
       ? (volume.data.coverage_notice ?? `分钟分区覆盖不足（${volume.data.covered_symbol_count ?? '—'}/${volume.data.symbol_count ?? '—'}），不作为全市场预测`)
-      : '等待真实分钟成交额样本'
+      : (volume.data?.reason ?? '等待真实分钟成交额样本')
   const aiStatusText = aiStatus.isLoading ? '读取配置…' : aiStatus.data?.configured ? `${aiStatus.data.provider ?? 'AI'} 已配置` : '未配置，使用规则指引'
   const aiPreview = review.content.trim().replace(/[#*_`]/g, '').replace(/\s+/g, ' ').slice(0, 260)
   const historyItems = (forecastReview.data?.items ?? []).slice(0, 3)
@@ -209,7 +209,7 @@ function MarketCockpitWidget({ ctx }: { ctx: WidgetCtx }) {
         <div className="space-y-1.5 rounded border border-border bg-elevated/30 p-2">
           <div className="flex items-center justify-between"><b className="text-xs">预测版本与集合竞价</b><span className="text-[9px] text-muted">同一时点独立记录</span></div>
           <div className="grid grid-cols-3 gap-1">
-            <span className="rounded bg-base/60 p-1 text-[9px]">量化模型<br /><b className={volume.data?.status === 'ok' ? 'text-accent' : 'text-warning'}>{volume.data?.status === 'ok' ? fmtBigNum(volume.data.forecast_amount ?? 0) : volume.data?.status === 'partial' ? '覆盖不足' : '不可用'}</b><br /><span className="text-muted">{volume.data?.status === 'ok' ? '全天量能预测' : volume.data?.status === 'partial' ? `${volume.data.covered_symbol_count ?? '—'}/${volume.data.symbol_count ?? '—'}只` : '缺少真实样本'}</span></span>
+            <span className="rounded bg-base/60 p-1 text-[9px]">量化模型<br /><b className={volume.data?.status === 'ok' ? 'text-accent' : 'text-warning'}>{volume.data?.status === 'ok' ? fmtBigNum(volume.data.forecast_amount ?? 0) : volume.data?.status === 'partial' ? '覆盖不足' : '不可用'}</b><br /><span className="text-muted">{volume.data?.status === 'ok' ? '全天量能预测' : volume.data?.status === 'partial' ? `${volume.data.covered_symbol_count ?? '—'}/${volume.data.symbol_count ?? '—'}只` : volume.data?.reason ? '能力未启用' : '缺少真实样本'}</span></span>
             <span className="rounded bg-base/60 p-1 text-[9px]">本地AI<br /><b className={aiStatus.data?.configured ? 'text-accent' : 'text-warning'}>{aiStatus.data?.configured ? (aiStatus.data.provider ?? 'AI') : '规则降级'}</b><br /><span className="text-muted">{aiStatusText}</span></span>
             <span className="rounded bg-base/60 p-1 text-[9px]">公共事实<br /><b className="text-accent">{ctx.data.as_of ?? '—'}</b><br /><span className="text-muted">实时行情/板块快照</span></span>
           </div>
