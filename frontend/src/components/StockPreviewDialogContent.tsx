@@ -25,6 +25,7 @@ import { useListNav } from '@/lib/useListNav'
 import { DEFAULT_INTRADAY_DAYS, cnToday, klineDateRange } from '@/lib/kline'
 import { useQuoteClock } from '@/lib/useQuoteClock'
 import { ExtensionSlot } from '@/extensions/ExtensionSlot'
+import { fetchPortfolioBoardImpact, type PortfolioBoardImpact } from '@/lib/portfolioBoardImpact'
 
 export interface Props {
   symbol: string | null
@@ -59,6 +60,13 @@ interface PriceAlertDraft {
   currentPrice: number
 }
 const INTRADAY_DAY_OPTIONS = [1, 5, 10, 20] as const
+
+async function previewJson<T>(url: string): Promise<T> {
+  const response = await fetch(url, { credentials: 'include' })
+  const body = await response.json().catch(() => ({})) as T & { detail?: string }
+  if (!response.ok) throw new Error(body.detail || `请求失败 ${response.status}`)
+  return body
+}
 
 function loadIntradayDays(): number {
   const saved = storage.stockPreviewIntradayDays.get(DEFAULT_INTRADAY_DAYS)
@@ -111,6 +119,25 @@ export function StockPreviewDialogContent({ symbol, name, onClose, triggerInfo, 
   const [maximized, setMaximized] = useState(false)
   const qc = useQueryClient()
   const backdrop = useDialogBackdrop(onClose)
+
+  // 个股弹窗也要带上与持仓终端相同的关联板块证据链，避免“点开只有一张图”。
+  // 板块曲线、成分和资金流仍由统一服务分别返回；任何一项缺失都明确显示，不互相替代。
+  const previewBoard = useQuery({
+    queryKey: ['stock-preview-board', symbol],
+    queryFn: () => previewJson<{ board?: { name?: string; code?: string; source?: string }; rows?: unknown[]; source?: string }>(`/quant/api/portfolio/board/${encodeURIComponent(symbol!)}`),
+    enabled: !!symbol,
+    staleTime: 30_000,
+  })
+  const previewBoardImpact = useQuery<PortfolioBoardImpact>({
+    queryKey: ['stock-preview-board-impact', symbol, previewBoard.data?.board?.code],
+    queryFn: () => fetchPortfolioBoardImpact({
+      name: previewBoard.data?.board?.name,
+      code: previewBoard.data?.board?.code,
+      source: previewBoard.data?.board?.source,
+    }),
+    enabled: !!previewBoard.data?.board?.code,
+    staleTime: 30_000,
+  })
 
   const watchlist = useQuery({
     queryKey: QK.watchlist,
@@ -543,6 +570,22 @@ export function StockPreviewDialogContent({ symbol, name, onClose, triggerInfo, 
                 </div>
               )
             })()}
+
+            <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/60 bg-base/50 px-5 py-2 text-[10px]">
+              <span className="font-semibold text-secondary">关联板块</span>
+              {previewBoard.isLoading && <span className="text-muted">读取中…</span>}
+              {!previewBoard.isLoading && !previewBoard.data?.board?.code && <span className="text-warning">未绑定可核验板块</span>}
+              {!!previewBoard.data?.board?.code && <>
+                <span className="text-foreground">{previewBoard.data.board.name || '—'} <span className="font-mono text-muted">{previewBoard.data.board.code}</span></span>
+                <span className="text-muted">板块最新 {previewBoardImpact.data?.rows?.at(-1)?.close == null ? '—' : Number(previewBoardImpact.data.rows.at(-1)?.close).toFixed(3)}</span>
+                <span className={previewBoardImpact.data?.market?.status === 'ok' && Number(previewBoardImpact.data.market.score) >= 50 ? 'text-bull' : 'text-warning'}>市场情绪 {previewBoardImpact.data?.market?.status === 'ok' ? `${previewBoardImpact.data.market.label || '—'} ${previewBoardImpact.data.market.score ?? '—'}` : '不可用'}</span>
+                <span className="text-muted">涨/跌 {previewBoardImpact.data?.market?.status === 'ok' ? `${previewBoardImpact.data.market.up ?? '—'}/${previewBoardImpact.data.market.down ?? '—'}` : '—'}</span>
+                <span className="text-muted">资金流 {previewBoardImpact.data?.flow_status === 'ok' ? '可用' : '不可用'}</span>
+                <span className="text-muted">来源 {previewBoardImpact.data?.source || previewBoard.data.board.source || '未标注'}</span>
+              </>}
+              {previewBoard.error && <span className="text-warning">关联板块接口暂不可用</span>}
+              <Link to={`/portfolio-terminal${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ''}`} onClick={onClose} className="ml-auto text-accent hover:underline">查看持仓关联详情</Link>
+            </div>
 
             <div className="min-h-0 flex-1 overflow-auto p-3 sm:px-4 sm:py-3">
               {view === 'daily' ? (
