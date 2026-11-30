@@ -137,6 +137,10 @@ def _member_terms(code: str, name: str) -> tuple[str, ...]:
         "BK1326": ("专用设备",), "BK0475": ("银行",),
         "BK0474": ("保险",), "BK0427": ("公用事业",),
         "BK0448": ("通信设备",), "BK0735": ("计算机设备",),
+        # 扶摇/同花顺行业指数代码与本地 BK 代码是两套命名空间；
+        # 用已核验的行业标签连接到同一份真实成分映射。
+        "884091.TI": ("电子化学品",), "884229.TI": ("专用设备",),
+        "881121.TI": ("半导体",),
     }
     return aliases.get(code.upper(), (name.replace("Ⅱ", "").strip(),))
 logger = logging.getLogger(__name__)
@@ -1212,7 +1216,17 @@ async def sector_kline(
 
     if re.fullmatch(r"\d{6}\.TI", sector.upper()):
         if period != "daily":
-            raise HTTPException(status_code=503, detail="扶摇当前仅开放板块日K；板块分钟行情尚未开放外部接口")
+            resolved_name = name.strip()
+            if not resolved_name:
+                try:
+                    catalog = await _fetch_fuyao_board_catalog()
+                    resolved_name = next((str(item.get("name") or "") for item in catalog if str(item.get("code") or "").upper() == sector.upper()), "")
+                except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+                    resolved_name = ""
+            derived = await _fetch_tickflow_sector_curve_from_ths(request, sector.upper(), resolved_name, period)
+            if derived is not None:
+                return derived
+            raise HTTPException(status_code=503, detail="该板块暂无可核验的 TickFlow 成分分钟数据")
         key = f"fuyao-kline:{sector}:{days}"
         cached = _history_cache.get(key)
         if cached and time.monotonic() - cached[0] < 300:

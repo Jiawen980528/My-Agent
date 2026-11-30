@@ -9,6 +9,7 @@ from app.api.myagent_bridge import (
     _parse_flow,
     _parse_price,
     _sum_market_flows,
+    _member_terms,
     local_tickflow_status,
 )
 
@@ -77,6 +78,10 @@ class FundFlowParsingTests(unittest.TestCase):
             result = asyncio.run(_fetch_tickflow_sector_curve(request, "BK0475", "银行", "1m"))
         self.assertIsNotNone(result)
         self.assertEqual(build.call_count, 2)
+
+    def test_ths_board_codes_map_to_verified_constituent_labels(self):
+        self.assertEqual(_member_terms("884229.TI", "半导体设备"), ("专用设备",))
+        self.assertEqual(_member_terms("884091.TI", "半导体材料"), ("电子化学品",))
 
 
 if __name__ == "__main__":
