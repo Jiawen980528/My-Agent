@@ -909,6 +909,11 @@ def quant_terminal_add_trade(req: QuantTradeUpdate):
 
 @app.post("/api/quant/predictions", dependencies=[Depends(require_auth)])
 def quant_prediction_create(req: QuantPredictionSnapshotRequest):
+    cutoff_dt = _prediction_datetime(req.cutoff_at)
+    if cutoff_dt is None:
+        raise HTTPException(status_code=400, detail="预测截点格式无效")
+    if cutoff_dt > datetime.now().astimezone().replace(microsecond=0):
+        raise HTTPException(status_code=400, detail="预测截点不能晚于服务端当前时间；未来时间只能作为预测周期")
     prediction_id = db.save_quant_prediction(**req.model_dump())
     return {"ok": True, "id": prediction_id, "status": "待复盘", "notice": "预测快照已保存；只使用截止时间前的数据进行复盘。"}
 

@@ -78,6 +78,24 @@ def test_prediction_context_rejects_future_cutoff(monkeypatch, tmp_path):
         raise AssertionError("future cutoff must be rejected")
 
 
+def test_prediction_snapshot_save_rejects_future_cutoff(monkeypatch, tmp_path):
+    _use_temp_db(monkeypatch, tmp_path)
+    future = (datetime.now().astimezone().replace(microsecond=0) + timedelta(minutes=5)).isoformat()
+    request = main.QuantPredictionSnapshotRequest(
+        target_kind="stock", target_key="000001.SZ", target_name="测试",
+        cutoff_at=future, horizon="次日收盘", generated_at=future,
+        model_name="test", model_version="1", source_manifest={},
+        input_snapshot={}, prediction={"text": "test"},
+    )
+    try:
+        main.quant_prediction_create(request)
+    except HTTPException as exc:
+        assert exc.status_code == 400
+        assert "不能晚于服务端当前时间" in str(exc.detail)
+    else:
+        raise AssertionError("future prediction snapshot must be rejected")
+
+
 def test_shadow_preview_uses_confirmed_holdings_without_writing_records(monkeypatch, tmp_path):
     _use_temp_db(monkeypatch, tmp_path)
     db.upsert_quant_holding("159558", "半导体设备ETF", 1000, 1.2, "半导体", source="manual")
