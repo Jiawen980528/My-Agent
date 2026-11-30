@@ -2438,6 +2438,8 @@ class KlineRepository:
 
         另返回当日尚可读取的标的: 上游若遗漏这些行, 不能因替换损坏分片把它们丢掉。
         """
+        import pyarrow.parquet as pq
+
         base = self.store.data_dir / daily_dirname(asset_type)
 
         def read_symbols(part: Path) -> tuple[set[str], bool]:
@@ -2447,8 +2449,17 @@ class KlineRepository:
             for path in paths:
                 self._validate_repair_path(path)
                 try:
-                    symbols.update(pl.read_parquet(path, columns=["symbol"])["symbol"].drop_nulls().to_list())
+                    # 损坏分区也会走到这里；使用显式关闭的 Arrow reader，避免
+                    # Windows 在后续替换修复文件时保留失败读取的句柄。
+                    with pq.ParquetFile(path) as parquet:
+                        if "symbol" not in parquet.schema.names:
+                            complete = False
+                            continue
+                        values = parquet.read(columns=["symbol"]).column("symbol").to_pylist()
+                        symbols.update(value for value in values if value is not None)
                 except (OSError, pl.exceptions.PolarsError):
+                    complete = False
+                except Exception:
                     complete = False
             return symbols, complete
 
