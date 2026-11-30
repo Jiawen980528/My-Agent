@@ -23,7 +23,8 @@ Page({
       .catch(error => this.setData({ status: error.message || '令牌无效或服务不可用', statusClass: 'error' }))
   },
   loadMarket() {
-    Promise.allSettled([request('/quant/sentiment'), requestCore('/overview/market'), requestCore('/myagent/market-volume-forecast')])
+    const safe = promise => promise.then(value => ({ status: 'fulfilled', value })).catch(reason => ({ status: 'rejected', reason }))
+    Promise.all([safe(request('/quant/sentiment')), safe(requestCore('/overview/market')), safe(requestCore('/myagent/market-volume-forecast'))])
       .then(results => {
         const sentiment = results[0].status === 'fulfilled' ? results[0].value : null
         const overview = results[1].status === 'fulfilled' ? results[1].value : null
