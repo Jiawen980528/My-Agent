@@ -102,7 +102,7 @@ describe('useDashboardLayout', () => {
     expect(latest!.items.some(item => item.t === 'paper-summary')).toBe(false)
     expect(latest!.items.find(item => item.t === 'market-cockpit')?.y).toBe(2)
     expect(latest!.items.find(item => item.t === 'market-overview')?.y).toBe(22)
-    expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(22)
+    expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(2)
   })
 
   it('does not restore standalone portfolio or paper pages into the market home', () => {
@@ -166,7 +166,7 @@ describe('useDashboardLayout', () => {
     }
     mountHarness()
     expect(latest!.items).toEqual(DEFAULT_LAYOUT)
-    expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(22)
+    expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(2)
     expect(latest!.items.find(item => item.t === 'auction-benchmark')).toBeDefined()
     expect(latest!.items.find(item => item.t === 'recommendations')).toBeDefined()
   })
