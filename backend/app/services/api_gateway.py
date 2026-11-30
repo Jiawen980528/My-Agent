@@ -33,6 +33,21 @@ _RULES: list[tuple[str, str, str]] = [
     ("GET", "/api/index/minute", "read:market"),
     ("GET", "/api/overview/market", "read:market"),
     ("GET", "/api/screener/market-snapshot", "read:market"),
+    # MyAgent mobile/miniapp read surface.  Market and board endpoints stay
+    # under read:market; the personal quant bridge is deliberately grouped
+    # under paper:trade because it contains the user's manually entered
+    # holdings plus paper/shadow records, never broker orders or credentials.
+    ("GET", "/api/myagent/volume-forecast", "read:market"),
+    ("GET", "/api/myagent/market-volume-forecast", "read:market"),
+    ("GET", "/api/myagent/fund-flow", "read:market"),
+    ("GET", "/api/myagent/quant/tickflow/status", "read:market"),
+    ("GET", "/api/myagent/quant", "paper:trade"),
+    ("POST", "/api/myagent/quant", "paper:trade"),
+    ("PUT", "/api/myagent/quant", "paper:trade"),
+    ("GET", "/api/myagent/forecast-review", "read:analysis"),
+    ("POST", "/api/myagent/forecast-review", "paper:trade"),
+    ("POST", "/api/myagent/decision/assist", "read:analysis"),
+    ("POST", "/api/myagent/chat", "read:analysis"),
     # read:ext — 扩展数据读取 (Key 状态子路径除外, 属管理面)
     ("GET", "/api/ext-data/schema-all", "read:ext"),
     ("GET", "/api/ext-data/schema/", "read:ext"),

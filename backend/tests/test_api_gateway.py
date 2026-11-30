@@ -68,6 +68,14 @@ def test_required_scope_mapping():
     assert f("POST", "/api/backtest/strategy/run") == "run:backtest"
     assert f("GET", "/api/paper/overview") == "paper:trade"
     assert f("POST", "/api/paper/orders") == "paper:trade"
+    assert f("GET", "/api/myagent/market-volume-forecast") == "read:market"
+    assert f("GET", "/api/myagent/fund-flow/sectors") == "read:market"
+    assert f("GET", "/api/myagent/quant/tickflow/status") == "read:market"
+    assert f("GET", "/api/myagent/quant/portfolio/snapshot") == "paper:trade"
+    assert f("PUT", "/api/myagent/quant/holdings/300324") == "paper:trade"
+    assert f("POST", "/api/myagent/quant/predictions/1/review") == "paper:trade"
+    assert f("POST", "/api/myagent/decision/assist") == "read:analysis"
+    assert f("DELETE", "/api/myagent/quant/holdings/300324") is None
     assert f("GET", "/api/settings/api-tokens") is None          # Token 管理本身不开放
     assert f("GET", "/api/monitor-rules") is None                # V1 最小面外
     # 前缀混淆不误伤: /api/paperback 不得命中 /api/paper
