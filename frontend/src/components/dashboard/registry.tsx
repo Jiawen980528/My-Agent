@@ -29,6 +29,11 @@ import { PortfolioMonitorWidget } from './PortfolioMonitorWidget'
 import { PageWidget } from './PageWidget'
 import { MarketOverviewWidget } from './MarketOverviewWidget'
 
+function cockpitPct(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return '—'
+  return `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`
+}
+
 /** 渲染上下文: 数据切片与交互回调(由 Dashboard 页提供, 组件不自取数据) */
 export interface WidgetCtx {
   data: OverviewMarket
@@ -99,6 +104,21 @@ function MarketCockpitWidget({ ctx }: { ctx: WidgetCtx }) {
     refetchInterval: 60_000,
     staleTime: 30_000,
   })
+  const volume = useQuery({
+    queryKey: ['dashboard-cockpit-volume', ctx.data.as_of ?? 'latest'],
+    queryFn: () => api.marketVolumeForecast(ctx.data.as_of ?? undefined),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  })
+  const forecastReview = useQuery({
+    queryKey: ['dashboard-cockpit-forecast-review'],
+    queryFn: async () => {
+      const response = await fetch('/quant/api/myagent/forecast-review', { credentials: 'include' })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      return response.json() as Promise<{ summary?: { resolved?: number; success_rate?: number | null; pending?: number } }>
+    },
+    staleTime: 60_000,
+  })
   const avg = Number(ctx.data.breadth.avg_pct)
   const direction = ctx.data.breadth.total <= 0 ? '等待真实快照'
     : avg >= 0.5 && ctx.data.breadth.up > ctx.data.breadth.down * 1.5 ? '偏强 · 反弹观察'
@@ -147,6 +167,8 @@ function MarketCockpitWidget({ ctx }: { ctx: WidgetCtx }) {
           </div>
           <div className="flex items-center justify-between text-[10px]"><span>竞价样本均值</span><b className={cn('font-mono', avgAuction == null ? 'text-muted' : avgAuction >= 0 ? 'text-bull' : 'text-bear')}>{avgAuction == null ? '不可用' : `${avgAuction >= 0 ? '+' : ''}${avgAuction.toFixed(2)}%`}</b></div>
           <div className="flex items-center justify-between text-[10px]"><span>历史验证最强版本</span><b className={strongest ? 'text-bull' : 'text-muted'}>{strongest ? `${strongest.label} ${strongest.avg! >= 0 ? '+' : ''}${strongest.avg!.toFixed(2)}%` : '样本不足'}</b></div>
+          <div className="rounded bg-base/60 p-1.5 text-[10px]"><div className="flex items-center justify-between"><span>今日量能预测</span><b className={volume.data?.status === 'ok' ? 'text-accent' : 'text-warning'}>{volume.data?.status === 'ok' ? fmtBigNum(volume.data.forecast_amount ?? 0) : '不可用'}</b></div><div className="mt-0.5 text-muted">较最近可用交易日 {cockpitPct(volume.data?.current_vs_prior_pct)} · 较历史中位数 {cockpitPct(volume.data?.current_vs_historical_median_pct)}</div></div>
+          <div className="flex items-center justify-between text-[10px]"><span>历史经验</span><span className="text-muted">已复盘 {forecastReview.data?.summary?.resolved ?? 0} 次 · 命中率 {forecastReview.data?.summary?.success_rate == null ? '样本不足' : `${forecastReview.data.summary.success_rate}%`}</span></div>
           <div className="border-t border-border/60 pt-1 text-[10px]"><div className="mb-0.5 flex items-center justify-between"><b>当前强势板块</b><span className="text-muted">实时聚合</span></div>{sectors.length ? sectors.map(item => <div key={item.name} className="flex items-center justify-between gap-2 py-0.5"><span className="truncate">{item.name} <span className="text-muted">{item.count}只</span></span><span className={cn('shrink-0 font-mono', item.avg_pct >= 0 ? 'text-bull' : 'text-bear')}>{item.avg_pct >= 0 ? '+' : ''}{item.avg_pct.toFixed(2)}%</span></div>) : <span className="text-muted">板块数据暂不可用</span>}</div>
           <div className="text-[9px] text-muted">竞价接口：{auction.data?.state === 'ok' ? '已接入真实历史样本' : auction.isLoading ? '读取中…' : '暂无真实样本'}；点击下方竞价卡查看个股。</div>
         </div>
