@@ -51,14 +51,16 @@ export async function fetchPortfolioBoardImpact(
   const curveUrl = `${base}/fund-flow/sector-kline?sector=${encodeURIComponent(code)}&name=${encodeURIComponent(name)}&period=${period}`
   const memberUrl = `${base}/fund-flow/sector-member-quotes?sector=${encodeURIComponent(code)}&name=${encodeURIComponent(name)}&limit=30`
   const flowUrl = /^BK\d{4}$/.test(code) ? `${base}/fund-flow/live?sector=${encodeURIComponent(code)}` : ''
-  const [curve, members, flow] = await Promise.allSettled([
+  const [curve, members, flow, market] = await Promise.allSettled([
     getJson<JsonObject>(curveUrl),
     isIndex ? Promise.resolve<JsonObject>({ items: [], source: '指数无行业/概念成分列表' }) : getJson<JsonObject>(memberUrl),
     flowUrl ? getJson<JsonObject>(flowUrl) : Promise.resolve<JsonObject>({ status: 'unavailable', rows: [], source: '该关联项不是资金流板块代码' }),
+    getJson<JsonObject>('/quant/api/overview/market'),
   ])
   const curveData = curve.status === 'fulfilled' ? curve.value : {}
   const memberData = members.status === 'fulfilled' ? members.value : {}
   const flowData = flow.status === 'fulfilled' ? flow.value : {}
+  const marketData = market.status === 'fulfilled' ? market.value : {}
   const quotes = (memberData.quotes || {}) as Record<string, JsonObject>
   const mappedMembers = ((memberData.items || []) as JsonObject[]).map(item => {
     const quote = quotes[String(item.symbol || '').toUpperCase()] || {}
@@ -81,6 +83,28 @@ export async function fetchPortfolioBoardImpact(
     leaders,
     members_status: mappedMembers.length ? 'ok' : String(memberData.notice || '板块成分行情暂不可用'),
     members_source: memberData.quote_source || memberData.source || null,
+    market: market.status === 'fulfilled' && marketData.breadth
+      ? {
+          status: 'ok',
+          score: marketData.emotion?.score ?? null,
+          label: marketData.emotion?.label ?? null,
+          up: marketData.breadth?.up,
+          down: marketData.breadth?.down,
+          flat: marketData.breadth?.flat,
+          limit_up: marketData.limit?.limit_up,
+          limit_down: marketData.limit?.limit_down,
+          source: marketData.source || '统一市场总览',
+          generated_at: marketData.as_of || null,
+        }
+      : { status: 'unavailable', reason: '市场总览暂不可用' },
+    limit: market.status === 'fulfilled' && marketData.limit
+      ? {
+          status: 'ok',
+          limit_up: marketData.limit.limit_up,
+          broken: marketData.limit.broken,
+          seal_rate: marketData.limit.seal_rate,
+        }
+      : { status: 'unavailable', reason: '涨停/炸板统计暂不可用' },
     notice: curveData.notice || memberData.notice || null,
     status: curve.status === 'fulfilled' ? 'ok' : 'unavailable',
   }
