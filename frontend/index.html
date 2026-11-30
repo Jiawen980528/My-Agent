@@ -31,8 +31,9 @@
       })()
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- 部署挂载点是 /quant/；使用相对地址，避免 PWA 在域名根路径找不到资源。 -->
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="manifest" href="manifest.webmanifest" />
     <meta name="theme-color" content="#8B5CF6" />
     <title>Tick Stock Panel · Quant Terminal</title>
     <!-- 字体已自托管 (@fontsource, 见 main.tsx), 不再引用第三方 CDN 样式表 -->
@@ -62,3 +63,4 @@
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
+
