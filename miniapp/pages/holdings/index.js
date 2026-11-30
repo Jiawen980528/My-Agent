@@ -5,7 +5,7 @@ function codeOnly(value) { return String(value || '').replace(/\D/g, '').slice(0
 Page({
   data: {
     items: [], source: '', error: '', busy: false, ocrBusy: false, candidates: [],
-    code: '', name: '', quantity: '', cost: '', selected: '', holdingSource: 'manual', selectedHolding: null, minuteRows: [], minuteSource: '', minuteError: '',
+    code: '', name: '', quantity: '', cost: '', selected: '', holdingSource: 'manual', selectedHolding: null, minuteRows: [], minuteSource: '', minuteError: '', boardRows: [], boardName: '', boardCode: '', boardSource: '', boardFlowStatus: '', boardError: '',
   },
   onLoad(options) { if (options && options.symbol) this.setData({ selected: decodeURIComponent(options.symbol) }) },
   onShow() { this.onHide(); this.load(); this.refreshTimer = setInterval(() => this.load(), 30000) },
@@ -17,15 +17,16 @@ Page({
         const items = (data.items || []).filter(item => item.is_recorded_holding === true)
         const selectedHolding = items.find(item => item.symbol === this.data.selected) || this.data.selectedHolding
         this.setData({ items, selectedHolding, source: data.source || '来源未标注' })
-        if (selectedHolding?.symbol) this.loadMinute(selectedHolding.symbol)
+        if (selectedHolding?.symbol) { this.loadMinute(selectedHolding.symbol); this.loadBoard(selectedHolding) }
       })
       .catch(error => this.setData({ error: error.message || '持仓暂不可用' }))
   },
   openHolding(event) {
     const item = this.data.items.find(row => row.symbol === event.currentTarget.dataset.symbol)
     if (!item) return
-    this.setData({ selected: item.symbol, selectedHolding: item, minuteRows: [], minuteError: '' })
+    this.setData({ selected: item.symbol, selectedHolding: item, minuteRows: [], minuteError: '', boardRows: [], boardError: '' })
     this.loadMinute(item.symbol)
+    this.loadBoard(item)
   },
   loadMinute(symbol) {
     request(`/quant/portfolio/minute/${encodeURIComponent(symbol)}`)
@@ -35,6 +36,22 @@ Page({
         if (rows.length) this.drawMinute(rows)
       })
       .catch(error => this.setData({ minuteRows: [], minuteSource: '', minuteError: error.message || '实时分时暂不可用' }))
+  },
+  loadBoard(item) {
+    const board = item?.board || {}
+    const code = String(board.code || '').trim().toUpperCase()
+    const name = String(board.name || '').trim()
+    if (!code) return this.setData({ boardRows: [], boardName: '', boardCode: '', boardSource: '', boardFlowStatus: '', boardError: '该持仓尚未绑定可核验板块' })
+    const period = /^BK\d{4}$/.test(code) ? '1m' : 'daily'
+    request(`/fund-flow/sector-kline?sector=${encodeURIComponent(code)}&name=${encodeURIComponent(name)}&period=${period}`)
+      .then(data => {
+        const rows = (data.rows || []).filter(row => Number.isFinite(Number(row.close)))
+        if (!rows.length) throw new Error('暂无真实板块曲线')
+        if (/^BK\d{4}$/.test(code)) return request(`/fund-flow/live?sector=${encodeURIComponent(code)}`).catch(() => ({ status: 'unavailable' })).then(flow => ({ data, flow }))
+        return { data, flow: { status: 'unavailable' } }
+      })
+      .then(({ data, flow }) => this.setData({ boardRows: data.rows || [], boardName: data.name || name || code, boardCode: code, boardSource: data.source || '来源未标注', boardFlowStatus: flow.status === 'ok' ? '可用' : '不可用', boardError: '' }))
+      .catch(error => this.setData({ boardRows: [], boardSource: '', boardFlowStatus: '', boardError: error.message || '板块行情暂不可用' }))
   },
   drawMinute(rows) {
     const values = rows.map(row => Number(row.close))
