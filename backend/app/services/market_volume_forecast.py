@@ -109,6 +109,7 @@ def forecast_market_amount_from_snapshot(
         "forecast_amount": round(estimates[0], 2),
         "forecast_low": round(p10, 2),
         "forecast_high": round(p90, 2),
+        "range_label": "历史日成交额参考区间（P10–P90），不是预测置信区间",
         "sample_days": len(totals),
         "method": "实时快照累计成交额 / 交易时段已进行比例；区间取历史全市场日成交额分位数",
         "source": source,

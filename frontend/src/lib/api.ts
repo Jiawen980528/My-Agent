@@ -599,6 +599,7 @@ export interface MarketVolumeForecast {
   forecast_amount?: number
   forecast_low?: number
   forecast_high?: number
+  range_label?: string
   sample_days?: number
   method?: string
   source?: string
