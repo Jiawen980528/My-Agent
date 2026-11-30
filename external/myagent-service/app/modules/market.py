@@ -82,7 +82,7 @@ def get_tickflow_portfolio(path: str, params: dict) -> dict:
     """Read source-labelled quotes or minute bars over the existing private bridge."""
     base = (os.getenv("TICKFLOW_BRIDGE_URL") or "").strip().rstrip("/")
     token = (os.getenv("TICKFLOW_BRIDGE_TOKEN") or "").strip()
-    if path not in {"portfolio-quotes", "portfolio-minute", "portfolio-minute-batch"}:
+    if path not in {"portfolio-quotes", "portfolio-minute", "portfolio-minute-batch", "portfolio-daily-batch"}:
         raise MarketDataError("TickFlow 行情路径无效")
     bridge_error: Exception | None = None
     if base and token:
@@ -105,6 +105,17 @@ def get_tickflow_portfolio(path: str, params: dict) -> dict:
         return _public_portfolio_fallback(path, params)
     except (MarketDataError, ValueError, TypeError) as exc:
         raise MarketDataError("TickFlow 与公开备用行情均暂不可用") from (bridge_error or exc)
+
+
+def get_tickflow_daily_batch(symbols: list[str], days: int = 120) -> dict:
+    """Fetch licensed daily bars for up to 100 qualified symbols."""
+    qualified = list(dict.fromkeys(_qualified_symbol(symbol) for symbol in symbols if str(symbol).strip()))
+    if not qualified or len(qualified) > 100:
+        raise MarketDataError("TickFlow 日K批量每次最多 100 只")
+    return get_tickflow_portfolio("portfolio-daily-batch", {
+        "symbols": ",".join(qualified),
+        "days": max(20, min(int(days), 260)),
+    })
 
 
 def _public_portfolio_fallback(path: str, params: dict) -> dict:
@@ -883,13 +894,14 @@ def _analyse_candidate(
     max_volume_cv: float = 0.65,
     ma_tolerance_pct: float = 3.0,
     exclude_st: bool = True,
+    history_override: dict | None = None,
 ) -> dict | None:
     symbol = str(row.get("f12") or "")
     name = str(row.get("f14") or "")
     if exclude_st and ("ST" in name.upper() or "退" in name):
         return None
     requested = baseline_days + recent_days + 55
-    history = _akshare_daily_kline(symbol, requested)
+    history = history_override or _akshare_daily_kline(symbol, requested)
     bars = history["bars"]
     if len(bars) < baseline_days + recent_days:
         return None
@@ -990,6 +1002,7 @@ def _analyse_candidate(
         "entry_status": entry_status, "score": score, "priority": priority,
         "reasons": reasons, "opposing_evidence": opposing_evidence,
         "latest_date": latest["date"],
+        "history_source": history.get("source") or ("TickFlow Pro" if history_override else "AKShare / Sina"),
     }
 
 
@@ -1004,17 +1017,74 @@ def scan_low_turnover_volume_breakout(*, max_market_cap_yi: float = 100, max_avg
     spots = _all_sina_spots(enrich=False)
     candidates = spots
     matches, failures = [], 0
-    # MiniRacer used by this AKShare adapter is not thread-safe on Windows.
-    # Separate worker processes isolate its native V8 state safely.
-    with ProcessPoolExecutor(max_workers=6) as pool:
-        futures = [pool.submit(_analyse_candidate, row, baseline_days, recent_days, max_avg_turnover, volume_multiple, max_market_cap_yi, min_decline_pct, max_volume_cv, ma_tolerance_pct, exclude_st) for row in candidates]
-        for future in as_completed(futures):
-            try:
-                item = future.result()
-                if item:
-                    matches.append(item)
-            except (MarketDataError, ValueError):
-                failures += 1
+    history_by_symbol: dict[str, dict] = {}
+    history_source = "AKShare / 新浪历史行情（只读，非交易接口）"
+    # The licensed daily entitlement is batch-limited (normally 100). Fetch
+    # the complete research universe in bounded batches before calculating the
+    # score, so the scanner does not silently use a public history source.
+    try:
+        symbols = [str(row.get("f12") or "") for row in candidates if re.fullmatch(r"\d{6}", str(row.get("f12") or ""))]
+        float_shares_by_symbol = {
+            str(row.get("f12")): float(row.get("_float_shares") or 0)
+            for row in candidates if re.fullmatch(r"\d{6}", str(row.get("f12") or ""))
+        }
+        for offset in range(0, len(symbols), 100):
+            payload = get_tickflow_daily_batch(symbols[offset:offset + 100], days=max(180, baseline_days + recent_days + 55))
+            for qualified, rows in (payload.get("data") or {}).items():
+                if not rows:
+                    continue
+                bare = str(qualified).split(".", 1)[0]
+                float_shares = float_shares_by_symbol.get(bare, 0.0)
+                normalized = []
+                for row in rows:
+                    close = _number(row.get("close"))
+                    volume = _number(row.get("volume"))
+                    if close <= 0:
+                        continue
+                    stamp = row.get("date") or row.get("datetime") or ""
+                    normalized.append({
+                        "date": str(stamp)[:10], "open": _number(row.get("open")),
+                        "close": close, "high": _number(row.get("high")), "low": _number(row.get("low")),
+                        "volume": volume, "amount": _number(row.get("amount")), "pct": 0.0,
+                        "turnover": _number(row.get("turnover")) or (volume / float_shares * 100 if float_shares > 0 else 0.0),
+                        "outstanding_share": float_shares,
+                    })
+                if normalized:
+                    previous = 0.0
+                    for bar in normalized:
+                        bar["pct"] = (bar["close"] / previous - 1) * 100 if previous > 0 else 0.0
+                        previous = bar["close"]
+                    history_by_symbol[bare] = {"symbol": bare, "bars": normalized, "source": payload.get("source") or "TickFlow Pro"}
+        if history_by_symbol:
+            history_source = "TickFlow Pro 日K批量（只读）"
+    except (MarketDataError, ValueError, TypeError):
+        # Fall through to the existing public, explicitly-labelled path.
+        history_by_symbol = {}
+
+    if history_by_symbol:
+        # All history is already local; threads avoid spawning one process per
+        # candidate and keep the licensed batch request bounded above.
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            futures = [pool.submit(_analyse_candidate, row, baseline_days, recent_days, max_avg_turnover, volume_multiple, max_market_cap_yi, min_decline_pct, max_volume_cv, ma_tolerance_pct, exclude_st, history_by_symbol.get(str(row.get("f12")))) for row in candidates]
+            for future in as_completed(futures):
+                try:
+                    item = future.result()
+                    if item:
+                        matches.append(item)
+                except (MarketDataError, ValueError, TypeError):
+                    failures += 1
+    else:
+        # MiniRacer used by this AKShare adapter is not thread-safe on Windows.
+        # Separate worker processes isolate its native V8 state safely.
+        with ProcessPoolExecutor(max_workers=6) as pool:
+            futures = [pool.submit(_analyse_candidate, row, baseline_days, recent_days, max_avg_turnover, volume_multiple, max_market_cap_yi, min_decline_pct, max_volume_cv, ma_tolerance_pct, exclude_st) for row in candidates]
+            for future in as_completed(futures):
+                try:
+                    item = future.result()
+                    if item:
+                        matches.append(item)
+                except (MarketDataError, ValueError):
+                    failures += 1
     matches.sort(key=lambda x: (-x["score"], -x["volume_multiple"], x["symbol"]))
     stage_counts = {stage: sum(1 for item in matches if item["entry_status"] == stage) for stage in ("回踩观察", "等待回踩", "均线附近", "持续跟踪", "尚未异动")}
     sector_counts: dict[str, int] = {}
@@ -1026,7 +1096,7 @@ def scan_low_turnover_volume_breakout(*, max_market_cap_yi: float = 100, max_avg
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "stage_counts": stage_counts, "sector_counts": sector_counts,
         "criteria": {"baseline_days": baseline_days, "max_avg_turnover": max_avg_turnover, "recent_days": recent_days, "volume_multiple": volume_multiple, "max_market_cap_yi": max_market_cap_yi, "min_decline_pct": min_decline_pct, "max_volume_cv": max_volume_cv, "ma_tolerance_pct": ma_tolerance_pct, "exclude_st": exclude_st},
-        "data_source": "AKShare / 新浪历史行情（只读，非交易接口）",
+        "data_source": history_source,
     }
     with _cache_lock:
         _scan_cache[key] = (time.time(), result)

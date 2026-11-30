@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from app.api import bridge
 from fastapi import HTTPException
 import polars as pl
+from app.tickflow.capabilities import Cap, CapabilityLimits, CapabilitySet
 
 
 def test_shared_context_reports_actual_kline_sources(monkeypatch):
@@ -72,6 +73,26 @@ def test_shared_context_includes_real_quote_provenance(monkeypatch):
     assert result["quotes"]["source"] == "TickFlow"
     assert result["capabilities"]["quotes"] is True
     assert result["capabilities"]["account"] is False
+
+
+def test_portfolio_daily_batch_is_read_only_and_grouped(monkeypatch):
+    monkeypatch.setenv("TICKFLOW_BRIDGE_TOKEN", "test-token")
+    request = SimpleNamespace(
+        headers={"x-tickflow-bridge-token": "test-token"},
+        app=SimpleNamespace(state=SimpleNamespace(capabilities=CapabilitySet({
+            Cap.KLINE_DAILY_BATCH: CapabilityLimits(batch=100, rpm=30),
+        }))),
+    )
+    monkeypatch.setattr(bridge, "sync_daily_batch", lambda *args, **kwargs: pl.DataFrame({
+        "symbol": ["159558.SZ"], "date": [date(2026, 11, 28)],
+        "open": [1.2], "high": [1.3], "low": [1.1], "close": [1.25],
+        "volume": [100.0], "amount": [125.0],
+    }))
+    result = bridge.portfolio_daily_batch(request, symbols="159558.SZ", days=20)
+    assert result["source"] == "TickFlow Pro"
+    assert result["read_only"] is True
+    assert result["covered_symbol_count"] == 1
+    assert result["data"]["159558.SZ"][0]["date"] == "2026-11-28"
 
 
 def test_shared_context_qualifies_bare_code_for_quote_fallback(monkeypatch):

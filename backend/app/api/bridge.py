@@ -280,6 +280,69 @@ def portfolio_quotes(request: Request, symbols: str = Query(..., max_length=1000
     return snapshot
 
 
+@router.get("/portfolio-daily-batch")
+def portfolio_daily_batch(
+    request: Request,
+    symbols: str = Query(..., max_length=6000),
+    days: int = Query(120, ge=20, le=260),
+):
+    """Read-only TickFlow daily bars in the licensed batch route.
+
+    This is intentionally separate from ``context`` (which is capped at a
+    small screen-sized symbol set).  The research scanner can therefore use
+    the paid daily-batch entitlement without falling back to a public source
+    merely because it evaluates a larger candidate universe.
+    """
+    _check_token(request)
+    requested = list(dict.fromkeys(
+        part.strip().upper().replace(".SS", ".SH")
+        for part in symbols.split(",") if part.strip()
+    ))
+    if not requested or len(requested) > 100 or any(not _SYMBOL.fullmatch(s) for s in requested):
+        raise HTTPException(status_code=400, detail="invalid symbols or daily batch entitlement")
+    capset = request.app.state.capabilities
+    if not capset.has(Cap.KLINE_DAILY_BATCH):
+        raise HTTPException(status_code=503, detail="日K批量权限不可用")
+    limit = capset.limits(Cap.KLINE_DAILY_BATCH)
+    batch_size = min(100, max(1, int((limit.batch if limit else None) or 100)))
+    end = datetime.now(_CN).date()
+    start = end - timedelta(days=max(40, min(days * 2, 780)))
+    failures: list[str] = []
+    try:
+        frame = sync_daily_batch(
+            requested,
+            start_time=datetime.combine(start, datetime.min.time(), _CN),
+            end_time=datetime.combine(end, datetime.max.time(), _CN),
+            batch_size=batch_size,
+            rpm=limit.rpm if limit else None,
+            failed_out=failures,
+        )
+    except (OSError, TimeoutError, ValueError, TypeError) as exc:
+        raise HTTPException(status_code=502, detail=f"TickFlow 日K批量暂不可用：{type(exc).__name__}") from exc
+    grouped = {symbol: [] for symbol in requested}
+    if not frame.is_empty():
+        for row in frame.to_dicts():
+            symbol = str(row.get("symbol") or "").upper().replace(".SS", ".SH")
+            if symbol not in grouped:
+                continue
+            item = dict(row)
+            for key in ("date", "datetime"):
+                value = item.get(key)
+                if hasattr(value, "isoformat"):
+                    item[key] = value.isoformat()
+            grouped[symbol].append(item)
+    return {
+        "source": "TickFlow Pro",
+        "trade_date": end.isoformat(),
+        "days": days,
+        "data": grouped,
+        "failed_symbols": failures,
+        "symbol_count": len(requested),
+        "covered_symbol_count": sum(bool(rows) for rows in grouped.values()),
+        "read_only": True,
+    }
+
+
 @router.get("/portfolio-minute")
 def portfolio_minute(request: Request, symbol: str, trade_date: date | None = None):
     """Read actual licensed minute bars for one stock, ETF or exchange index."""

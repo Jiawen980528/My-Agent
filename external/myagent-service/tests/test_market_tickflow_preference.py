@@ -29,3 +29,17 @@ def test_one_minute_kline_prefers_tickflow_bridge(monkeypatch):
     result = market.get_intraday_kline("159558", 1, 240, "2026-11-28")
     assert result["realtime_level"] == "TickFlow Pro"
     assert result["bars"][0]["close"] == 1.23
+
+
+def test_daily_batch_helper_uses_tickflow_bridge(monkeypatch):
+    captured = {}
+
+    def fake_portfolio(path, params):
+        captured.update(path=path, params=params)
+        return {"source": "TickFlow Pro", "data": {"159558.SZ": [{"close": 1.23}]}}
+
+    monkeypatch.setattr(market, "get_tickflow_portfolio", fake_portfolio)
+    result = market.get_tickflow_daily_batch(["159558"], 20)
+    assert captured["path"] == "portfolio-daily-batch"
+    assert captured["params"]["symbols"] == "159558.SZ"
+    assert result["source"] == "TickFlow Pro"
