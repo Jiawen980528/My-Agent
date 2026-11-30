@@ -30,21 +30,11 @@ import { PageWidget } from './PageWidget'
 import { MarketOverviewWidget } from './MarketOverviewWidget'
 import { startReviewGeneration, isReviewGenerating } from '@/lib/reviewStore'
 import { useReviewState } from '@/lib/useReviewStore'
+import { auctionResultPct } from './auctionUnits'
 
 function cockpitPct(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return '—'
   return `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`
-}
-
-/**
- * Fuyao 竞价接口的单位不一致：auction_pct 已经是百分数(9.97 表示 9.97%),
- * day0_pct/d1_pct 是小数(0.0997 表示 9.97%)。统一成百分数后再比较，避免
- * 把“竞价强度”与“当日/次日验证”直接拿不同单位排序。
- */
-function auctionResultPct(key: 'auction_pct' | 'day0_pct' | 'd1_pct', value: unknown): number | null {
-  const numeric = Number(value)
-  if (!Number.isFinite(numeric)) return null
-  return key === 'auction_pct' ? numeric : numeric * 100
 }
 
 /** 渲染上下文: 数据切片与交互回调(由 Dashboard 页提供, 组件不自取数据) */
@@ -620,3 +610,4 @@ export const DEFAULT_LAYOUT: DashboardItem[] = [
   { i: 'recommendations', t: 'recommendations', x: 0, y: 60, w: 6, h: 12 },
   { i: 'kpi', t: 'kpi', x: 6, y: 60, w: 6, h: 2 },
 ]
+
