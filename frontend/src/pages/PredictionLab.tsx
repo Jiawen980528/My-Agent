@@ -12,12 +12,19 @@ const lines: Array<{ value: ExecutionLineType; label: string }> = [
 
 function dateTime(value: string) { return value ? value.replace('T', ' ') : '—' }
 function labelOf(kind: PredictionTargetKind) { return kinds.find(item => item.value === kind)?.label || kind }
+function localDateTimeInput(value = new Date()) {
+  // datetime-local has no timezone. Format the browser's local wall clock
+  // explicitly; using toISOString().slice(0, 16) would shift China users by
+  // eight hours and change the historical prediction cutoff.
+  const local = new Date(value.getTime() - value.getTimezoneOffset() * 60_000)
+  return local.toISOString().slice(0, 16)
+}
 
 export function PredictionLab() {
   const [kind, setKind] = useState<PredictionTargetKind>('stock')
   const [target, setTarget] = useState('')
   const [targetName, setTargetName] = useState('')
-  const [cutoff, setCutoff] = useState(() => new Date().toISOString().slice(0, 16))
+  const [cutoff, setCutoff] = useState(() => localDateTimeInput())
   const [horizon, setHorizon] = useState('次日收盘')
   const [model, setModel] = useState('DeepSeek / Qwen（按配置选择）')
   const [prediction, setPrediction] = useState('')
@@ -30,7 +37,7 @@ export function PredictionLab() {
   const [side, setSide] = useState<ExecutionSide>('hold')
   const [quantity, setQuantity] = useState('0')
   const [price, setPrice] = useState('')
-  const [decisionAt, setDecisionAt] = useState(() => new Date().toISOString().slice(0, 16))
+  const [decisionAt, setDecisionAt] = useState(() => localDateTimeInput())
   const [executionAt, setExecutionAt] = useState('')
   const [executionNote, setExecutionNote] = useState('仅记录/模拟，不自动下单')
   const [lastPredictionId, setLastPredictionId] = useState<number | null>(null)
@@ -44,7 +51,7 @@ export function PredictionLab() {
   const [reviewId, setReviewId] = useState<number | null>(null)
   const [reviewText, setReviewText] = useState('')
   const [predictionReviewResult, setPredictionReviewResult] = useState('unknown')
-  const [predictionObservedAt, setPredictionObservedAt] = useState(() => new Date().toISOString().slice(0, 16))
+  const [predictionObservedAt, setPredictionObservedAt] = useState(() => localDateTimeInput())
   const [predictionObservedPrice, setPredictionObservedPrice] = useState('')
   const [historicalContext, setHistoricalContext] = useState<Record<string, unknown> | null>(null)
   const [shadowPreview, setShadowPreview] = useState<QuantShadowPreview | null>(null)
