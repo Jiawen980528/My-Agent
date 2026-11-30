@@ -9,7 +9,7 @@ import type { ReactNode } from 'react'
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ArrowUpRight, BarChart3, BellRing, Flame, Gauge, LineChart, Link2, Sparkles, Target, TrendingUp, TrendingDown, Coins, Repeat } from 'lucide-react'
+import { ArrowUpRight, BarChart3, BellRing, Bot, Flame, Gauge, LineChart, Link2, Sparkles, Target, TrendingUp, TrendingDown, Coins, Repeat } from 'lucide-react'
 import { api, type AlertEvent, type MarketSnapshotRow, type OverviewMarket } from '@/lib/api'
 import { fmtBigNum } from '@/lib/format'
 import { cn } from '@/lib/cn'
@@ -28,6 +28,8 @@ import { HoldingsWidget, RecommendationWidget, SectorWatchWidget, MarketNewsWidg
 import { PortfolioMonitorWidget } from './PortfolioMonitorWidget'
 import { PageWidget } from './PageWidget'
 import { MarketOverviewWidget } from './MarketOverviewWidget'
+import { startReviewGeneration, isReviewGenerating } from '@/lib/reviewStore'
+import { useReviewState } from '@/lib/useReviewStore'
 
 function cockpitPct(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return '—'
@@ -124,6 +126,8 @@ function MarketCockpitWidget({ ctx }: { ctx: WidgetCtx }) {
     queryFn: api.strategyAiStatus,
     staleTime: 5 * 60_000,
   })
+  const review = useReviewState()
+  const aiGenerating = isReviewGenerating()
   const avg = Number(ctx.data.breadth.avg_pct)
   const direction = ctx.data.breadth.total <= 0 ? '等待真实快照'
     : avg >= 0.5 && ctx.data.breadth.up > ctx.data.breadth.down * 1.5 ? '偏强 · 反弹观察'
@@ -151,6 +155,11 @@ function MarketCockpitWidget({ ctx }: { ctx: WidgetCtx }) {
     ? `全天 ${fmtBigNum(volume.data.forecast_amount ?? 0)} · ${cockpitPct(volume.data.current_vs_prior_pct)} / ${cockpitPct(volume.data.current_vs_historical_median_pct)}`
     : '等待真实分钟成交额样本'
   const aiStatusText = aiStatus.isLoading ? '读取配置…' : aiStatus.data?.configured ? `${aiStatus.data.provider ?? 'AI'} 已配置` : '未配置，使用规则指引'
+  const aiPreview = review.content.trim().replace(/[#*_`]/g, '').replace(/\s+/g, ' ').slice(0, 260)
+  const runAiGuide = () => {
+    if (aiGenerating) return
+    void startReviewGeneration(undefined, `请基于当前真实市场快照生成简短的看板操作指引：市场状态${direction}，情绪${ctx.data.emotion.score}，上涨${ctx.data.breadth.up}、下跌${ctx.data.breadth.down}，成交额${fmtBigNum(ctx.data.amount.total)}，竞价样本均值${avgAuction == null ? '不可用' : `${avgAuction.toFixed(2)}%`}。说明观察条件、支撑压力确认和不操作条件；只使用当前可见真实数据，历史复盘只能作为证据，不得自动下单或虚构信号。`)
+  }
   return sectionCard(
     <div className="flex h-full min-h-0 flex-col">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -167,7 +176,7 @@ function MarketCockpitWidget({ ctx }: { ctx: WidgetCtx }) {
             <MiniMetric label="市场成交额" value={ctx.data.amount.total ? fmtBigNum(ctx.data.amount.total) : '不可用'} cls="text-accent" />
             <MiniMetric label="阿姆斯/TRIN" value={ctx.data.arms?.value == null ? '不可用' : ctx.data.arms.value.toFixed(2)} cls={ctx.data.arms?.value != null && ctx.data.arms.value >= 1 ? 'text-bear' : 'text-bull'} />
           </div>
-          <div className="rounded bg-base/60 p-1.5 text-[10px] text-secondary">AI指引：{direction.includes('弱') ? '不把盘中反抽当反转，等待指数站回关键均线和广度改善。' : direction.includes('强') ? '关注量能是否同步放大，靠近压力位不盲目追高。' : '保持等待，观察支撑/压力、量能和板块同步性。'}</div>
+          <div className="rounded bg-base/60 p-1.5 text-[10px] text-secondary"><div className="flex items-center justify-between gap-2"><span><Bot className="mr-1 inline h-3 w-3 text-accent" />AI指引：{direction.includes('弱') ? '不把盘中反抽当反转，等待指数站回关键均线和广度改善。' : direction.includes('强') ? '关注量能是否同步放大，靠近压力位不盲目追高。' : '保持等待，观察支撑/压力、量能和板块同步性。'}</span><button type="button" onClick={runAiGuide} disabled={aiGenerating} className="shrink-0 rounded border border-accent/50 px-1.5 py-0.5 text-accent disabled:opacity-50">{aiGenerating ? '生成中…' : '生成AI指引'}</button></div>{aiPreview && <p className="mt-1 border-t border-border/50 pt-1 text-secondary">{aiPreview}{review.content.length > 260 ? '…' : ''}</p>}{review.error && <p className="mt-1 text-warning">AI暂不可用：{review.error}</p>}</div>
           <Link to="/review" className="inline-flex items-center gap-1 text-[10px] text-accent hover:underline">查看完整AI分析与历史复盘 <ArrowUpRight className="h-3 w-3" /></Link>
         </div>
         <div className="space-y-1.5 rounded border border-border bg-elevated/30 p-2">
