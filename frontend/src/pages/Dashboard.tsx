@@ -127,6 +127,10 @@ export function Dashboard() {
     queryKey: QK.overviewMarket(selectedDate),
     queryFn: () => api.overviewMarket(selectedDate),
     staleTime: 5_000,
+    // 实时看板必须主动拉取总览快照；历史日期是复盘模式，不应轮询。
+    // 30 秒与持仓实时提醒及分钟行情刷新口径一致，服务端会按交易时段返回最新快照。
+    refetchInterval: selectedDate ? false : 30_000,
+    refetchOnWindowFocus: true,
     placeholderData: (prev) => prev,
   })
   const data = overview.data
