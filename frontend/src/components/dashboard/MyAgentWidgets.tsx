@@ -4,12 +4,12 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { MiniIntraday } from '@/components/stock-table/MiniIntraday'
 import type { MinuteKlineRow } from '@/lib/api'
 import { openStockPreview } from '@/extensions/stockPreview'
+import { fetchPortfolioBoardImpact } from '@/lib/portfolioBoardImpact'
 
 const API = '/quant/api/myagent/quant'
 const MYAGENT_ROOT = '/quant/api/myagent'
 
-type Holding = { symbol: string; name: string; sector: string; quantity: number; cost: number; price?: number; pct?: number; profit?: number; profit_pct?: number }
-type HoldingBoardImpact = { board?: { name?: string | null; code?: string | null } | null; rows?: { close?: number | null }[]; market?: { status?: string; score?: number | null; label?: string | null }; leaders?: { name?: string | null; pct?: number | null }[]; flow?: { main_yi?: number | null }[]; flow_status?: string; source?: string }
+type Holding = { symbol: string; name: string; sector: string; quantity: number; cost: number; price?: number; pct?: number; profit?: number; profit_pct?: number; board?: { name?: string | null; code?: string | null; source?: string | null } | null }
 type Sector = { sector: string; theme: string }
 type SectorStock = { symbol: string; name: string; price: number; pct: number; volume_ratio: number; turnover: number }
 type SectorSnapshot = { sector: string; generated_at: string; source: string; items: SectorStock[] }
@@ -135,7 +135,7 @@ export function HoldingsWidget() {
           symbol: string; name: string; sector?: string; quantity?: number | null; cost?: number | null
           price?: number | null; change_pct?: number | null; unrealized_pnl_estimate?: number | null
           holding_source?: string | null; is_recorded_holding?: boolean
-          board?: { name?: string | null } | null
+          board?: { name?: string | null; code?: string | null; source?: string | null } | null
         }>
       }>(`${API}/portfolio/snapshot`)
       const items: Holding[] = snapshot.items
@@ -144,7 +144,7 @@ export function HoldingsWidget() {
           symbol: item.symbol, name: item.name, sector: item.sector || item.board?.name || '待绑定',
           quantity: Number(item.quantity || 0), cost: Number(item.cost || 0),
           price: item.price ?? undefined, pct: item.change_pct ?? undefined,
-          profit: item.unrealized_pnl_estimate ?? undefined,
+          profit: item.unrealized_pnl_estimate ?? undefined, board: item.board ?? null,
           profit_pct: item.cost && item.price ? (Number(item.price) / Number(item.cost) - 1) * 100 : undefined,
         }))
       return { items, notice: snapshot.source ? `行情来源：${snapshot.source}` : '行情来源未标注' }
@@ -161,7 +161,7 @@ export function HoldingsWidget() {
   const boardImpacts = useQueries({
     queries: rows.map(row => ({
       queryKey: ['myagent-quant-holding-board-impact', row.symbol],
-      queryFn: () => getJson<HoldingBoardImpact>(`${API}/portfolio/board/${encodeURIComponent(row.symbol)}`),
+      queryFn: () => fetchPortfolioBoardImpact(row.board),
       staleTime: 30_000,
       refetchInterval: 60_000,
     })),
