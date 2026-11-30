@@ -11,6 +11,7 @@ import { setUiPref } from '@/lib/uiPrefs'
 import { usePreferences } from '@/lib/useSharedQueries'
 import { startReviewGeneration, isReviewGenerating } from '@/lib/reviewStore'
 import { useReviewState } from '@/lib/useReviewStore'
+import { fetchPortfolioBoardImpact } from '@/lib/portfolioBoardImpact'
 
 const API = '/quant/api/myagent/quant'
 const PUBLIC_API = '/quant/api/myagent'
@@ -269,7 +270,37 @@ function Detail({ item, day, latestBars, minuteSource, news, visible, trades, li
     queryFn: () => json<{ rows: Bar[]; source: string }>(`${API}/portfolio/minute/${item.symbol}?trade_date=${day}`),
     enabled: !isLatest || !latestBars.length, staleTime: 60_000, refetchInterval: isLatest && !latestBars.length && tradingNow() ? 60_000 : false })
   const board = useQuery({ queryKey: ['portfolio-board-widget', item.symbol, day],
-    queryFn: () => json<Board>(`${API}/portfolio/board/${item.symbol}?trade_date=${day}`),
+    queryFn: async () => {
+      const legacy = await json<Board>(`${API}/portfolio/board/${item.symbol}?trade_date=${day}`)
+      // 当前交易日的关联板块曲线统一走 TickFlow/Fuyao 适配层；历史日期保留
+      // 原接口的真实历史结果，避免把“当前板块成分快照”混入历史回放。
+      if (!isLatest || !legacy.board?.code) return legacy
+      try {
+        const impact = await fetchPortfolioBoardImpact({ name: legacy.board.name, code: legacy.board.code, source: legacy.source })
+        const rows = (impact.rows || []).map(row => ({
+          datetime: row.datetime || row.time || '',
+          open: row.close ?? null,
+          close: row.close ?? 0,
+          high: row.close ?? 0,
+          low: row.close ?? 0,
+          volume: undefined,
+          amount: row.amount ?? null,
+        })).filter(row => row.datetime && Number.isFinite(Number(row.close)))
+        const flow = (impact.flow || []).map(row => ({ datetime: row.datetime || row.time || '', main_yi: row.main_yi ?? 0 }))
+        return {
+          ...legacy,
+          board: impact.board ? { name: impact.board.name || legacy.board.name, code: impact.board.code || legacy.board.code } : legacy.board,
+          rows: rows.length ? rows : legacy.rows,
+          flow: flow.length ? flow : legacy.flow,
+          flow_status: impact.flow_status || legacy.flow_status,
+          source: impact.source || legacy.source,
+          last_market_time: impact.last_market_time || legacy.last_market_time,
+        }
+      } catch {
+        // 统一板块服务不可用时保留旧接口的真实结果，并由来源文字提示回退。
+        return legacy
+      }
+    },
     staleTime: 30_000, refetchInterval: isLatest && tradingNow() ? 60_000 : false })
   const fuyaoBoard = Boolean(linkedBoardCode && /\.TI$/i.test(linkedBoardCode))
   const linkedBoardPeriod = fuyaoBoard || chartPeriod === '1d' || chartPeriod === '1w' ? 'daily' : chartPeriod
