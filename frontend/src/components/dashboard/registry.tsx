@@ -131,6 +131,12 @@ function MarketCockpitWidget({ ctx }: { ctx: WidgetCtx }) {
     },
     staleTime: 60_000,
   })
+  const predictionHistory = useQuery({
+    queryKey: ['dashboard-prediction-history'],
+    queryFn: () => api.quantPredictions({ limit: 5 }),
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+  })
   const aiStatus = useQuery({
     queryKey: ['dashboard-cockpit-ai-status'],
     queryFn: api.strategyAiStatus,
@@ -167,6 +173,7 @@ function MarketCockpitWidget({ ctx }: { ctx: WidgetCtx }) {
   const aiStatusText = aiStatus.isLoading ? '读取配置…' : aiStatus.data?.configured ? `${aiStatus.data.provider ?? 'AI'} 已配置` : '未配置，使用规则指引'
   const aiPreview = review.content.trim().replace(/[#*_`]/g, '').replace(/\s+/g, ' ').slice(0, 260)
   const historyItems = (forecastReview.data?.items ?? []).slice(0, 3)
+  const predictionItems = (predictionHistory.data?.items ?? []).slice(0, 4)
   const historyStatus = (status?: string) => status === 'hit' ? '命中' : status === 'miss' ? '偏离' : '待复盘'
   const historyTone = (status?: string) => status === 'hit' ? 'text-bull' : status === 'miss' ? 'text-bear' : 'text-warning'
   const historyContext = historyItems.length
@@ -205,7 +212,7 @@ function MarketCockpitWidget({ ctx }: { ctx: WidgetCtx }) {
           <div className="flex items-center justify-between text-[10px]"><span>竞价样本均值</span><b className={cn('font-mono', avgAuction == null ? 'text-muted' : avgAuction >= 0 ? 'text-bull' : 'text-bear')}>{avgAuction == null ? '不可用' : `${avgAuction >= 0 ? '+' : ''}${avgAuction.toFixed(2)}%`}</b></div>
           <div className="flex items-center justify-between text-[10px]"><span>历史验证最强版本</span><b className={strongest ? 'text-bull' : 'text-muted'}>{strongest ? `${strongest.label} ${strongest.avg! >= 0 ? '+' : ''}${strongest.avg!.toFixed(2)}% · ${strongest.values.length}样本` : '样本不足'}</b></div>
           <div className="rounded bg-base/60 p-1.5 text-[10px]"><div className="flex items-center justify-between"><span>今日量能预测</span><b className={volume.data?.status === 'ok' ? 'text-accent' : 'text-warning'}>{volume.data?.status === 'ok' ? fmtBigNum(volume.data.forecast_amount ?? 0) : '不可用'}</b></div><div className="mt-0.5 text-muted">较最近可用交易日 {cockpitPct(volume.data?.current_vs_prior_pct)} · 较历史中位数 {cockpitPct(volume.data?.current_vs_historical_median_pct)}</div><div className="mt-0.5 text-secondary">{volumeStatus}</div></div>
-          <div className="rounded bg-base/60 p-1.5 text-[10px]"><div className="flex items-center justify-between"><span>历史经验</span><span className="text-muted">已复盘 {forecastReview.data?.summary?.resolved ?? 0} 次 · 命中率 {forecastReview.data?.summary?.success_rate == null ? '样本不足' : `${forecastReview.data.summary.success_rate}%`} · 待复盘 {forecastReview.data?.summary?.pending ?? 0} 次</span></div>{historyItems.length ? <div className="mt-1 space-y-0.5 border-t border-border/50 pt-1">{historyItems.map(item => <div key={item.id ?? `${item.trade_date}-${item.source}`} className="flex items-center justify-between gap-2"><span className="truncate text-muted">{item.trade_date ?? '未知日期'} · {item.source ?? '未标注'}{item.forecast_amount == null ? '' : ` · 预测 ${fmtBigNum(item.forecast_amount)}`}</span><span className={cn('shrink-0', historyTone(item.status))}>{historyStatus(item.status)}{item.actual_amount == null ? '' : ` ${fmtBigNum(item.actual_amount)}`}</span></div>)}</div> : <div className="mt-1 border-t border-border/50 pt-1 text-muted">暂无可引用的历史样本；先保存预测，收盘后再复盘。</div>}</div>
+          <div className="rounded bg-base/60 p-1.5 text-[10px]"><div className="flex items-center justify-between"><span>历史经验</span><span className="text-muted">量能复盘 {forecastReview.data?.summary?.resolved ?? 0} 次 · 命中率 {forecastReview.data?.summary?.success_rate == null ? '样本不足' : `${forecastReview.data.summary.success_rate}%`} · 预测快照 {predictionHistory.data?.items?.length ?? 0} 条</span></div>{historyItems.length ? <div className="mt-1 space-y-0.5 border-t border-border/50 pt-1">{historyItems.map(item => <div key={item.id ?? `${item.trade_date}-${item.source}`} className="flex items-center justify-between gap-2"><span className="truncate text-muted">量能 · {item.trade_date ?? '未知日期'} · {item.source ?? '未标注'}{item.forecast_amount == null ? '' : ` · 预测 ${fmtBigNum(item.forecast_amount)}`}</span><span className={cn('shrink-0', historyTone(item.status))}>{historyStatus(item.status)}{item.actual_amount == null ? '' : ` ${fmtBigNum(item.actual_amount)}`}</span></div>)}</div> : <div className="mt-1 border-t border-border/50 pt-1 text-muted">暂无量能复盘样本；收盘后可在复盘页录入实际结果。</div>}{predictionItems.length ? <div className="mt-1 space-y-0.5 border-t border-border/50 pt-1">{predictionItems.map(item => <div key={item.id} className="flex items-center justify-between gap-2"><span className="truncate text-muted">预测 · {item.target_name || item.target_key} · {item.horizon}</span><span className={cn('shrink-0', item.status === '已复盘' ? 'text-bull' : 'text-warning')}>{item.status === '已复盘' ? '已复盘' : '待复盘'}</span></div>)}</div> : <div className="mt-1 text-muted">暂无个股/板块预测快照；可到“行情推演”建立历史截点预测。</div>}</div>
           <div className="border-t border-border/60 pt-1 text-[10px]"><div className="mb-0.5 flex items-center justify-between"><b>当前强势板块与板块个股</b><span className="text-muted">点板块看完整成分 · 点个股看详情</span></div>{sectors.length ? sectors.map(item => <div key={`${item.kind}:${item.name}`} className="py-0.5"><div className="flex items-center justify-between gap-2"><button type="button" onClick={() => item.source_field && ctx.openDimension({ kind: item.kind, value: item.name, sourceField: item.source_field, date: ctx.data.as_of ?? undefined })} className="min-w-0 truncate text-left hover:text-accent"><span>{item.name}</span> <span className="text-muted">{item.count}只</span></button><span className={cn('shrink-0 font-mono', item.avg_pct >= 0 ? 'text-bull' : 'text-bear')}>{item.avg_pct >= 0 ? '+' : ''}{item.avg_pct.toFixed(2)}%</span></div><div className="mt-0.5 flex min-w-0 flex-wrap gap-x-2 gap-y-0.5 pl-1 text-[9px] text-muted">{item.members?.slice(0, 3).map(member => member.symbol ? <Link key={member.symbol} to={`/stock-analysis?symbol=${encodeURIComponent(member.symbol)}`} className="hover:text-accent">{member.name ?? member.symbol} {member.change_pct == null ? '—' : `${member.change_pct >= 0 ? '+' : ''}${member.change_pct.toFixed(2)}%`}</Link> : null) ?? <span>成分明细待接口返回</span>}</div></div>) : <span className="text-muted">板块数据暂不可用</span>}</div>
           <div className="text-[9px] text-muted">竞价接口：{auction.data?.state === 'ok' ? '已接入真实历史样本' : auction.isLoading ? '读取中…' : '暂无真实样本'}；点击下方竞价卡查看个股。</div>
         </div>
@@ -433,7 +440,7 @@ export const WIDGET_DEFS: WidgetDef[] = [
     render: ctx => <KpiWidget ctx={ctx} />,
   },
   {
-    id: 'market-cockpit', label: '市场驾驶舱', icon: Sparkles, minW: 8, minH: 9, defW: 12, defH: 12,
+    id: 'market-cockpit', label: '市场驾驶舱', icon: Sparkles, minW: 8, minH: 14, defW: 12, defH: 16,
     render: ctx => <MarketCockpitWidget ctx={ctx} />,
   },
   {
@@ -587,18 +594,18 @@ export function minSizeOf(t: WidgetType): { w: number; h: number } {
  * 导致「恢复默认」的 JSON 等值判断永不成立、每次都落 blob 而非 null。 */
 export const DEFAULT_LAYOUT: DashboardItem[] = [
   { i: 'indices', t: 'indices', x: 0, y: 0, w: 12, h: 2 },
-  { i: 'market-cockpit', t: 'market-cockpit', x: 0, y: 2, w: 12, h: 12 },
-  { i: 'market-overview', t: 'market-overview', x: 0, y: 14, w: 8, h: 18 },
+  { i: 'market-cockpit', t: 'market-cockpit', x: 0, y: 2, w: 12, h: 16 },
+  { i: 'market-overview', t: 'market-overview', x: 0, y: 18, w: 8, h: 18 },
   // 首屏右侧固定留出个人个股摘要；完整个股行情通过点击进入独立个股页。
-  { i: 'holdings', t: 'holdings', x: 8, y: 14, w: 4, h: 10 },
-  { i: 'distribution', t: 'distribution', x: 8, y: 24, w: 4, h: 8 },
-  { i: 'concept-rank', t: 'concept-rank', x: 0, y: 32, w: 4, h: 10 },
-  { i: 'industry-rank', t: 'industry-rank', x: 4, y: 32, w: 4, h: 10 },
-  { i: 'auction-benchmark', t: 'auction-benchmark', x: 8, y: 32, w: 4, h: 10 },
-  { i: 'ladder', t: 'ladder', x: 0, y: 42, w: 4, h: 10 },
-  { i: 'trend', t: 'trend', x: 4, y: 42, w: 4, h: 10 },
+  { i: 'holdings', t: 'holdings', x: 8, y: 18, w: 4, h: 10 },
+  { i: 'distribution', t: 'distribution', x: 8, y: 28, w: 4, h: 8 },
+  { i: 'concept-rank', t: 'concept-rank', x: 0, y: 36, w: 4, h: 10 },
+  { i: 'industry-rank', t: 'industry-rank', x: 4, y: 36, w: 4, h: 10 },
+  { i: 'auction-benchmark', t: 'auction-benchmark', x: 8, y: 36, w: 4, h: 10 },
+  { i: 'ladder', t: 'ladder', x: 0, y: 46, w: 4, h: 10 },
+  { i: 'trend', t: 'trend', x: 4, y: 46, w: 4, h: 10 },
   // 首屏直接给出“怎么做”的证据链：当前推荐、AI状态、历史命中与待复盘样本。
   // 个股详情仍通过点击进入独立个股页，避免把看板挤成个股明细页。
-  { i: 'recommendations', t: 'recommendations', x: 0, y: 52, w: 6, h: 12 },
-  { i: 'kpi', t: 'kpi', x: 6, y: 52, w: 6, h: 2 },
+  { i: 'recommendations', t: 'recommendations', x: 0, y: 56, w: 6, h: 12 },
+  { i: 'kpi', t: 'kpi', x: 6, y: 56, w: 6, h: 2 },
 ]

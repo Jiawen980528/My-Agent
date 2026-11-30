@@ -80,10 +80,12 @@ export function useDashboardLayout(): {
       || !normalized.some(item => item.t === 'market-cockpit')
       || !normalized.some(item => item.t === 'auction-benchmark')
       || !normalized.some(item => item.t === 'recommendations')
+    // 驾驶舱内容包含雷达、版本对比、竞价、量能和历史经验；旧高度会把后半段裁掉。
+    const shortCockpit = normalized.some(item => item.t === 'market-cockpit' && item.h < 16)
     const customWindows = sanitizeHomeItems(normalized.filter(item =>
       (item.t === 'page-panel' || item.t === 'ext-link') && !removedFromHome.has(item.t),
     ))
-    const needsFullReset = hasLegacyHomeLayout || oldDefaultMarketFirstLayout || oldNarrowMarketLayout || oldMinimalMarketLayout
+    const needsFullReset = hasLegacyHomeLayout || oldDefaultMarketFirstLayout || oldNarrowMarketLayout || oldMinimalMarketLayout || shortCockpit
       || (incompleteCockpit && customWindows.length === 0)
     // 驾驶舱升级不能吞掉用户自己添加的页面/外链窗口：核心区使用新版默认布局，
     // 自定义窗口作为附加窗口保留并由 compactLayout 安全排布。
