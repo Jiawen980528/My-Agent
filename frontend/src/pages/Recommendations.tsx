@@ -94,6 +94,13 @@ export function Recommendations() {
       const lotItems = lotResult.status === 'fulfilled' ? lotResult.value : []
       setHoldings(holdingItems); setWatchlist(watchItems); setResearchPools(poolItems); setLots(lotItems)
       const notices = [holdingResult.status === 'fulfilled' ? `持仓 ${holdingItems.length} 条` : '持仓不可用', lotResult.status === 'fulfilled' ? `提醒批次 ${lotItems.length} 条` : '提醒批次不可用', watchResult.status === 'fulfilled' ? `自选 ${watchItems.length} 条` : '自选不可用', poolResult.status === 'fulfilled' ? `研究股票池 ${poolItems.length} 条` : '研究股票池不可用']
+      if (holdingItems.length === 0) {
+        // 没有已确认持仓时，默认“仅我的持仓”会把真实扫描结果全部过滤掉，
+        // 用户打开页面会误以为没有推荐。只在仍处于初始持仓范围时切到全市场，
+        // 用户随后仍可手动切回“仅我的持仓”。
+        setScope(current => current === 'holdings' ? 'market' : current)
+        notices.push('未确认持仓，已展示全市场候选')
+      }
       setLinkNotice(notices.join(' · '))
     }
     void loadLinks()
