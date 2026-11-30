@@ -85,10 +85,12 @@ export function useDashboardLayout(): {
     // 只把旧版 16 行及以下的布局迁移到新版默认高度，避免每次加载覆盖
     // 用户自己保存的合法尺寸。
     const shortCockpit = normalized.some(item => item.t === 'market-cockpit' && item.h < 18)
+    const oldFullWidthCockpit = normalized.some(item => item.t === 'market-cockpit' && item.x === 0 && item.y === 2 && item.w === 12)
+      && normalized.some(item => item.t === 'holdings' && item.y >= 22)
     const customWindows = sanitizeHomeItems(normalized.filter(item =>
       (item.t === 'page-panel' || item.t === 'ext-link') && !removedFromHome.has(item.t),
     ))
-    const needsFullReset = hasLegacyHomeLayout || oldDefaultMarketFirstLayout || oldNarrowMarketLayout || oldMinimalMarketLayout || shortCockpit
+    const needsFullReset = hasLegacyHomeLayout || oldDefaultMarketFirstLayout || oldNarrowMarketLayout || oldMinimalMarketLayout || shortCockpit || oldFullWidthCockpit
       || (incompleteCockpit && customWindows.length === 0)
     // 驾驶舱升级不能吞掉用户自己添加的页面/外链窗口：核心区使用新版默认布局，
     // 自定义窗口作为附加窗口保留并由 compactLayout 安全排布。
