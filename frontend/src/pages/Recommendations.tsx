@@ -106,6 +106,25 @@ export function Recommendations() {
       .catch(cause => setError(cause instanceof Error ? cause.message : '推荐复盘记录读取失败'))
   }, [])
   useEffect(() => {
+    // 首次打开推荐页先恢复最近一次真实扫描，避免已有研究结果因为
+    // 页面刷新而显示成空白；这里只读取历史结果，不自动创建新快照。
+    fetch(`${API}/history?limit=1`, { credentials: 'include' })
+      .then(async response => {
+        const body = await response.json() as { items?: Array<{ id?: number; result?: ScanResult }> ; detail?: string }
+        if (!response.ok) throw new Error(body.detail || '历史扫描读取失败')
+        return body.items?.[0]
+      })
+      .then(async latest => {
+        if (!latest?.id) return
+        const response = await fetch(`${API}/history/${latest.id}`, { credentials: 'include' })
+        const body = await response.json() as { result?: ScanResult; detail?: string }
+        if (!response.ok) throw new Error(body.detail || '历史扫描详情读取失败')
+        if (!body.result) return
+        setResult({ ...body.result, history_id: latest.id })
+      })
+      .catch(() => { /* 没有历史扫描时保持明确空态，不生成虚假推荐 */ })
+  }, [])
+  useEffect(() => {
     if (!result?.items?.length) return
     let disposed = false
     const refreshQuotes = async () => {
