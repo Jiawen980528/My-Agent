@@ -215,6 +215,24 @@ function StockAnalysisBoard({ symbol }: { symbol: string }) {
     staleTime: 20_000,
   })
 
+  const contextQ = useQuery({
+    queryKey: ['stock-analysis-market-context', symbol],
+    queryFn: async () => {
+      const response = await fetch(`/quant/api/myagent/quant/portfolio/board/${encodeURIComponent(symbol)}`, { credentials: 'include' })
+      if (!response.ok) throw new Error(`板块上下文请求失败 ${response.status}`)
+      return response.json() as Promise<{
+        board?: { name?: string; change_pct?: number | null; strength?: string | null }
+        leader?: { name?: string; symbol?: string; change_pct?: number | null }
+        market?: { score?: number | null; label?: string | null }
+        source?: string
+        status?: string
+      }>
+    },
+    enabled: !!symbol,
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  })
+
   if (kline.isLoading) {
     return <div className="flex items-center justify-center py-20"><Loader2 className="h-5 w-5 animate-spin text-muted" /></div>
   }
@@ -265,6 +283,12 @@ function StockAnalysisBoard({ symbol }: { symbol: string }) {
         </div>
       </div>
       <div className="p-3">
+        <section className="mb-3 grid grid-cols-2 gap-2 rounded-lg border border-border/40 bg-base/20 px-3 py-2 text-[10px] sm:grid-cols-4" aria-label="个股市场上下文">
+          <div><span className="text-muted">关联板块</span><div className="mt-0.5 font-medium">{contextQ.data?.board?.name ?? '不可用'}</div><span className="text-muted">{contextQ.data?.board?.change_pct == null ? '—' : `${contextQ.data.board.change_pct >= 0 ? '+' : ''}${contextQ.data.board.change_pct.toFixed(2)}%`} · {contextQ.data?.board?.strength ?? '强弱待确认'}</span></div>
+          <div><span className="text-muted">板块龙头</span><div className="mt-0.5 font-medium">{contextQ.data?.leader?.name ?? '不可用'}</div><span className="text-muted">{contextQ.data?.leader?.change_pct == null ? '—' : `${contextQ.data.leader.change_pct >= 0 ? '+' : ''}${contextQ.data.leader.change_pct.toFixed(2)}%`}</span></div>
+          <div><span className="text-muted">市场情绪</span><div className="mt-0.5 font-medium">{contextQ.data?.market?.score == null ? '不可用' : contextQ.data.market.score}</div><span className="text-muted">{contextQ.data?.market?.label ?? '等待真实快照'}</span></div>
+          <div><span className="text-muted">上下文来源</span><div className="mt-0.5 font-medium">{contextQ.data?.source ?? (contextQ.isLoading ? '读取中…' : '不可用')}</div><span className="text-muted">不以个股涨跌替代板块/资金数据</span></div>
+        </section>
         <section className="mb-3 rounded-lg border border-border/40 bg-base/20 px-3 py-2" aria-label="实时分时">
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2"><b className="text-[11px]">实时分时</b><span className="text-[10px] text-muted">30 秒刷新 · {minuteQ.data?.source === 'live' ? '实时源' : minuteQ.data?.source === 'local' ? '本地 TickFlow' : '等待真实数据'}</span></div>
