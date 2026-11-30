@@ -197,8 +197,13 @@ def shared_context(
             # exchange-qualified symbols.
             qualified = _qualified_symbol(symbol)
             result = get_daily(request, symbol=qualified, days=days)
-            klines.append(result)
-            kline_sources[qualified] = str(result.get("source") or "unlabeled")
+            # ETF/指数详情路由可能返回 200 但没有明细行；这仍然是“无数据”，
+            # 不能把它标成 unlabeled 并阻断已授权 TickFlow 原始日K回退。
+            if result.get("rows") or result.get("source"):
+                klines.append(result)
+                kline_sources[qualified] = str(result.get("source") or "unlabeled")
+            else:
+                raise ValueError("detail route returned no daily rows")
         except Exception:
             # One unavailable symbol must not prevent the rest of the context.
             # ETF/index detail routes can be empty while the licensed raw
