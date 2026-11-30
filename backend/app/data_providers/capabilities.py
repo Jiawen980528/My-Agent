@@ -227,7 +227,7 @@ def _current_routing() -> dict[str, str]:
     }
 
 
-def resolve_capability_sources(tickflow_tier: str = "none") -> list[dict]:
+def resolve_capability_sources(tickflow_tier: str | None = None) -> list[dict]:
     """每个能力一行: 生效源 + 展示名 + 该源当前能否真正提供 (usable)。
 
     与 build_capability_matrix 同口径 (复用同一 candidates 组装), 供服务层
@@ -237,6 +237,11 @@ def resolve_capability_sources(tickflow_tier: str = "none") -> list[dict]:
 
     返回 [{id, label, field, source, source_display, usable, tf_available}]。
     """
+    if tickflow_tier is None:
+        # 服务层调用通常不传档位；必须读取能力探测结果，不能默认 none，
+        # 否则重启后即使缓存已识别 Pro/Expert，实时与分钟路由仍会被误判不可用。
+        from app.tickflow import policy
+        tickflow_tier = policy.base_tier_name()
     tier_rank = _TIER_RANK.get(_tier_base(tickflow_tier), -1)
     sources = _declared_sources()
     current = _current_routing()
