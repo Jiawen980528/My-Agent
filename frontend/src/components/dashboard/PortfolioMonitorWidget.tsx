@@ -293,8 +293,8 @@ function Detail({ item, day, latestBars, minuteSource, news, visible, trades, li
           rows: rows.length ? rows : legacy.rows,
           flow: flow.length ? flow : legacy.flow,
           flow_status: impact.flow_status || legacy.flow_status,
-          source: impact.source || legacy.source,
-          last_market_time: impact.last_market_time || legacy.last_market_time,
+          source: rows.length ? (impact.source || legacy.source) : legacy.source,
+          last_market_time: rows.length ? (impact.last_market_time || legacy.last_market_time) : legacy.last_market_time,
         }
       } catch {
         // 统一板块服务不可用时保留旧接口的真实结果，并由来源文字提示回退。
