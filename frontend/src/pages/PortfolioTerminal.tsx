@@ -6,11 +6,12 @@ import { api, type WatchlistImportCandidate } from '@/lib/api'
 import { setUiPref } from '@/lib/uiPrefs'
 import { usePreferences } from '@/lib/useSharedQueries'
 import { openStockPreview } from '@/extensions/stockPreview'
+import { fetchPortfolioBoardImpact, type PortfolioBoardImpact } from '@/lib/portfolioBoardImpact'
 
-type Holding = { symbol: string; name: string; sector?: string; quantity: number; cost: number; price?: number; pct?: number; profit?: number; profit_pct?: number; holding_source?: string | null; is_recorded_holding?: boolean }
+type Holding = { symbol: string; name: string; sector?: string; quantity: number; cost: number; price?: number; pct?: number; profit?: number; profit_pct?: number; holding_source?: string | null; is_recorded_holding?: boolean; board?: BoardOption | null }
 type ExternalRow = { symbol: string; name: string; last?: number | null; change_pct?: number | null; status?: string; as_of?: string | null }
 type ExternalContext = { status?: string; rows?: ExternalRow[]; source?: string; generated_at?: string; notice?: string }
-type HoldingBoardImpact = {
+type HoldingBoardImpact = PortfolioBoardImpact & {
   board?: { name?: string | null; code?: string | null; source?: string | null } | null
   rows?: Array<{ datetime?: string; close?: number | null; amount?: number | null }>
   flow?: Array<{ datetime?: string; main_yi?: number | null; big_yi?: number | null; super_yi?: number | null }>
@@ -256,11 +257,7 @@ function CompactHoldingsView() {
   })
   const boardImpact = useQuery({
     queryKey: ['myagent-portfolio-board-impact', impactTarget?.symbol || 'none', selectedBoard?.code || 'auto'],
-    queryFn: () => {
-      if (!selectedBoard) return readJson<HoldingBoardImpact>(`/quant/api/myagent/portfolio/board/${encodeURIComponent(impactTarget!.symbol)}`)
-      const period = /\.TI$/i.test(selectedBoard.code) ? 'daily' : '1m'
-      return readJson<HoldingBoardImpact>(`/quant/api/myagent/fund-flow/sector-kline?sector=${encodeURIComponent(selectedBoard.code)}&name=${encodeURIComponent(selectedBoard.name)}&period=${period}`)
-    },
+    queryFn: () => fetchPortfolioBoardImpact(selectedBoard || rows.find(row => symbolCode(row.symbol) === symbolCode(impactTarget!.symbol))?.board),
     enabled: Boolean(impactTarget?.symbol),
     staleTime: 30_000,
     refetchInterval: 60_000,
@@ -278,6 +275,7 @@ function CompactHoldingsView() {
           cost: Number(item.cost || 0), price: item.price ?? undefined, pct: item.change_pct ?? undefined,
           profit: item.unrealized_pnl_estimate ?? item.pnl ?? undefined,
           holding_source: item.holding_source ?? null,
+          board: item.board ?? null,
         })
       } else {
         byCode.set(code, {
@@ -288,6 +286,7 @@ function CompactHoldingsView() {
           pct: item.change_pct ?? previous.pct,
           profit: item.unrealized_pnl_estimate ?? item.pnl ?? previous.profit,
           holding_source: previous.holding_source ?? item.holding_source ?? null,
+          board: previous.board ?? item.board ?? null,
         })
       }
     }
@@ -407,3 +406,4 @@ export function PortfolioTerminal() {
     </div>
   )
 }
+
