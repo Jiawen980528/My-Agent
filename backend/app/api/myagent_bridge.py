@@ -217,6 +217,25 @@ async def market_volume_forecast(request: Request, trade_date: date | None = Que
         raise HTTPException(status_code=400, detail="不能查询未来日期")
     repo = request.app.state.repo
 
+    # For today's forecast, do not read a stale/partial partition after the
+    # configured full-minute route has lost its capability.  Historical
+    # dates may still be reviewed from complete persisted partitions, but a
+    # current-day result requires the live full-minute service to be usable.
+    refresh = getattr(request.app.state, "minute_refresh", None)
+    if selected == today and refresh is not None and not refresh.capability_ok():
+        return {
+            "status": "unavailable",
+            "trade_date": selected.isoformat(),
+            "forecast_window": "当前数据时点 → 当日收盘",
+            "source": f"{selected_minute_source()}全市场分钟分区",
+            "scope": "全A股票（已落盘分钟分区）",
+            "symbol_count": 0,
+            "covered_symbol_count": 0,
+            "historical_days_available": 0,
+            "data_is_real": True,
+            "reason": "当前路由未启用全量分钟能力，不能用旧分区冒充今日全市场量能预测。",
+        }
+
     def load() -> tuple[list[dict], list[list[dict]], int, int]:
         instruments = repo.get_instruments_asset("stock")
         symbols = [str(value) for value in instruments["symbol"].drop_nulls().to_list()] if not instruments.is_empty() else []

@@ -70,3 +70,17 @@ def test_market_forecast_marks_small_partition_as_partial(monkeypatch):
     assert result["symbol_count"] == 200
     assert result["full_market"] is False
     assert result["coverage_pct"] == 2.0
+
+
+def test_current_market_forecast_fails_closed_without_full_minute_capability(monkeypatch):
+    repo = SimpleNamespace(get_instruments_asset=lambda _asset: pl.DataFrame({"symbol": ["600519.SH"]}))
+    refresh = SimpleNamespace(capability_ok=lambda: False)
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
+        repo=repo, minute_refresh=refresh,
+    )))
+    monkeypatch.setattr(myagent_bridge, "selected_minute_source", lambda: "TickFlow")
+
+    result = asyncio.run(myagent_bridge.market_volume_forecast(request, trade_date=date.today()))
+
+    assert result["status"] == "unavailable"
+    assert "全量分钟能力" in result["reason"]
