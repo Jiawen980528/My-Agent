@@ -61,6 +61,7 @@ EXPECTED_OPEN_ENDPOINTS: set[str] = {
     "POST /api/myagent/forecast-review",
     "POST /api/myagent/forecast-review/{review_id}/resolve",
     "GET /api/overview/market",
+    "POST /api/watchlist/import-image",
     "DELETE /api/paper/account",
     "GET /api/paper/account",
     "POST /api/paper/account",
