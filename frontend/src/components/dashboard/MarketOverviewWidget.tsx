@@ -169,7 +169,7 @@ export function MarketOverviewWidget({ data, tradeDate }: { data: OverviewMarket
       version: 'MarketFlow v1',
       status: volume.data?.status === 'ok' ? '已计算' : volume.data?.status === 'partial' ? '覆盖不足' : volume.isLoading ? '读取中' : '不可用',
       detail: volume.data?.status === 'ok'
-        ? `全天 ${forecastText(volume.data.forecast_amount)} · 区间 ${forecastText(volume.data.forecast_low)}–${forecastText(volume.data.forecast_high)}`
+        ? `全天 ${forecastText(volume.data.forecast_amount)} · ${volume.data.range_label ?? '参考区间'} ${forecastText(volume.data.forecast_low)}–${forecastText(volume.data.forecast_high)}`
         : volume.data?.status === 'partial'
           ? (volume.data.coverage_notice ?? '分钟分区覆盖不足，不能代表全市场')
         : (volume.data?.reason ?? '需要真实分钟成交额和历史同期样本'),
@@ -367,7 +367,7 @@ export function MarketOverviewWidget({ data, tradeDate }: { data: OverviewMarket
                   <span className="rounded bg-base p-1.5">较最近可用交易日<br /><b className={tone(volume.data.current_vs_prior_pct)}>{pct(volume.data.current_vs_prior_pct)}</b><small className="ml-1 text-[9px] text-muted">{forecastText(volume.data.prior_session_amount)}</small></span>
                   <span className="rounded bg-base p-1.5">较历史样本中位数<br /><b className={tone(volume.data.current_vs_historical_median_pct)}>{pct(volume.data.current_vs_historical_median_pct)}</b><small className="ml-1 text-[9px] text-muted">{forecastText(volume.data.historical_median_amount)}</small></span>
                 </div>
-                <p className="text-[10px] text-muted">区间 {forecastText(volume.data.forecast_low)} – {forecastText(volume.data.forecast_high)} · 样本 {volume.data.sample_days ?? '—'}日 · {volume.data.method ?? '历史同期比例中位数'}。</p>
+                <p className="text-[10px] text-muted">{volume.data.range_label ?? '参考区间'}：{forecastText(volume.data.forecast_low)} – {forecastText(volume.data.forecast_high)} · 样本 {volume.data.sample_days ?? '—'}日 · {volume.data.method ?? '历史同期比例中位数'}。</p>
                 <p className="text-[10px] text-muted">来源：{volume.data.source ?? '未标注'} · 覆盖 {volume.data.covered_symbol_count ?? '—'}/{volume.data.symbol_count ?? '—'}只 · 截至 {volume.data.as_of ?? '—'} · 生成 {volume.data.generated_at ?? '—'}。</p>
                 {volume.data.comparison_notice && <p className="text-[9px] text-warning">{volume.data.comparison_notice}</p>}
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px]">
