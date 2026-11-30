@@ -34,6 +34,7 @@ _RULES: list[tuple[str, str, str]] = [
     ("GET", "/api/index/minute", "read:market"),
     ("GET", "/api/overview/market", "read:market"),
     ("GET", "/api/screener/market-snapshot", "read:market"),
+    ("GET", "/api/market-recap", "read:market"),
     # MyAgent mobile/miniapp read surface.  Market and board endpoints stay
     # under read:market; the personal quant bridge is deliberately grouped
     # under paper:trade because it contains the user's manually entered
