@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { MiniIntraday } from '@/components/stock-table/MiniIntraday'
-import { StockPreviewDialog } from '@/components/StockPreviewDialog'
 import type { MinuteKlineRow } from '@/lib/api'
 
 const API = '/quant/api/myagent/quant'
@@ -151,7 +150,6 @@ export function HoldingsWidget() {
     },
     refetchInterval: 30_000,
   })
-  const [preview, setPreview] = useState<{ symbol: string; name?: string } | null>(null)
   const [sort, setSort] = useState<'manual' | 'pctAsc' | 'pctDesc' | 'profitAsc' | 'profitDesc'>('manual')
 
   const rows = [...(holdings.data?.items || [])]
@@ -192,14 +190,13 @@ export function HoldingsWidget() {
       const impactTone = boardPct == null ? 'text-muted' : boardPct > 0 ? 'text-bull' : boardPct < 0 ? 'text-bear' : 'text-warning'
       const leader = impact?.leaders?.[0]
       return <div key={x.symbol} className="mt-2 grid w-full grid-cols-[minmax(0,1fr)_112px_auto_auto] items-center gap-2 border-t border-border pt-2 text-left text-xs">
-      <button type="button" onClick={() => setPreview({ symbol: x.symbol, name: x.name })} className="min-w-0 text-left hover:text-accent">
+      <Link to={`/stock-analysis?symbol=${encodeURIComponent(x.symbol)}`} className="min-w-0 text-left hover:text-accent" title="进入独立个股分析页">
       <span className="min-w-0"><b className="block truncate">{x.name} <span className="font-normal text-muted">{x.symbol}</span></b><span className="text-[10px] text-muted">{x.sector || impact?.board?.name || '待绑定'} · {x.quantity} 股 · 成本 {Number(x.cost).toFixed(2)}</span><span className={`block truncate text-[9px] ${impactTone}`}>{impactLabel} {boardPct == null ? '' : `${signed(boardPct)}%`} · 龙头 {leader?.name || '不可用'}{leader?.pct == null ? '' : ` ${signed(Number(leader.pct))}%`} · 情绪 {impact?.market?.score == null ? '—' : `${impact.market.score} ${impact.market.label || ''}`}</span></span>
-      </button>
+      </Link>
       <span className="w-28 overflow-hidden"><MiniIntraday rows={minuteRows(minute.data, x.symbol)} prevClose={x.price != null && x.pct != null ? Number(x.price) / (1 + Number(x.pct) / 100) : null} changePct={x.pct != null ? Number(x.pct) / 100 : null} width={112} height={44} volume /><small className="block truncate text-[9px] text-muted">{minute.data?.source || (minute.isLoading ? '分时读取中…' : '暂无真实分时')}</small></span>
       <span className="text-right"><b className="block">{x.price ? Number(x.price).toFixed(2) : '—'}</b><span className={Number(x.pct) >= 0 ? 'text-danger' : 'text-success'}>{signed(x.pct)}%</span></span>
       <span className={`w-20 text-right ${Number(x.profit) >= 0 ? 'text-danger' : 'text-success'}`}>{x.price ? signed(x.profit) : '—'}<small className="block text-[10px]">{x.price ? `${signed(x.profit_pct)}%` : '暂无报价'}</small></span>
     </div>})}
-    <StockPreviewDialog symbol={preview?.symbol ?? null} name={preview?.name} onClose={() => setPreview(null)} onNavigate={(symbol, name) => setPreview({ symbol, name })} />
     <p className="mt-2 text-[10px] text-muted">{holdings.data?.notice || '行情来源未标注'} · 看板不显示暗黑模拟盘；持仓需手工录入，完整录入、截图识别和复盘请进入持仓终端。</p>
   </section>
 }

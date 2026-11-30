@@ -81,7 +81,7 @@ export function useDashboardLayout(): {
       || !normalized.some(item => item.t === 'auction-benchmark')
       || !normalized.some(item => item.t === 'recommendations')
     // 驾驶舱内容包含雷达、版本对比、竞价、量能和历史经验；旧高度会把后半段裁掉。
-    const shortCockpit = normalized.some(item => item.t === 'market-cockpit' && item.h < 16)
+    const shortCockpit = normalized.some(item => item.t === 'market-cockpit' && item.h < 20)
     const customWindows = sanitizeHomeItems(normalized.filter(item =>
       (item.t === 'page-panel' || item.t === 'ext-link') && !removedFromHome.has(item.t),
     ))
