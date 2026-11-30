@@ -651,11 +651,20 @@ def index_snapshot() -> dict:
     except httpx.HTTPError as exc:
         raise MarketDataError("公开指数行情暂时不可用") from exc
     names = dict(targets); rows = []
-    for line in response.text.split(";"):
+    raw_text = response.text
+    # 真实 httpx 响应正文是字符串；部分兼容 HTTP 适配器/测试桩可能把
+    # 单段正文包装成 tuple/list，先无损拼接，避免指数快照因包装形式失败。
+    if isinstance(raw_text, (tuple, list)):
+        raw_text = "".join(str(part) for part in raw_text)
+    for line in str(raw_text).split(";"):
         if '="' not in line: continue
         fields = line.split('="', 1)[1].rstrip('"\r\n').split("~")
         if len(fields) < 33: continue
-        code = fields[2]; raw = line.split("_", 1)[0].lstrip("v") if "_" in line else ""
+        key = line.split('="', 1)[0] if '="' in line else ""
+        raw = key[2:] if key.startswith("v_") else key
+        # 腾讯响应键（如 sh000688）是稳定的证券标识；部分兼容源的
+        # payload 字段位置不同，不能依赖 fields[2] 解析代码。
+        code = raw[2:] if raw in names else fields[2]
         rows.append({"symbol": code, "name": names.get(raw, fields[1]), "price": _number(fields[3]),
                      "change": _number(fields[31]), "pct": _number(fields[32])})
     if not rows: raise MarketDataError("公开指数行情没有返回数据")
