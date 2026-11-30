@@ -1,9 +1,11 @@
 """Regression tests for the authenticated MyAgent context bridge."""
 
+from datetime import date
 from types import SimpleNamespace
 
 from app.api import bridge
 from fastapi import HTTPException
+import polars as pl
 
 
 def test_shared_context_reports_actual_kline_sources(monkeypatch):
@@ -25,6 +27,26 @@ def test_shared_context_reports_actual_kline_sources(monkeypatch):
     assert result["read_only"] is True
     assert result["account"]["verified"] is False
     assert result["capabilities"]["orders"] is False
+
+
+def test_shared_context_uses_raw_tickflow_daily_when_detail_route_is_empty(monkeypatch):
+    monkeypatch.setenv("TICKFLOW_BRIDGE_TOKEN", "test-token")
+    request = SimpleNamespace(
+        headers={"x-tickflow-bridge-token": "test-token"},
+        app=SimpleNamespace(state=SimpleNamespace(repo=SimpleNamespace(
+            resolve_asset_type=lambda _symbol: "etf",
+        ))),
+    )
+    monkeypatch.setattr(bridge, "market_overview", lambda _request: {"as_of": "2026-11-30"})
+    monkeypatch.setattr(bridge, "get_daily", lambda *_args, **_kwargs: {"symbol": "159558.SZ", "rows": []})
+    monkeypatch.setattr(bridge, "sync_daily_batch", lambda *args, **kwargs: pl.DataFrame({
+        "symbol": ["159558.SZ"], "date": [date(2026, 11, 28)],
+        "open": [1.2], "high": [1.3], "low": [1.1], "close": [1.25],
+        "volume": [100.0], "amount": [125.0],
+    }))
+    result = bridge.shared_context(request, symbols="159558.SZ", days=20)
+    assert result["kline_sources"] == {"159558.SZ": "TickFlow Pro"}
+    assert result["klines"][0]["rows"][0]["date"] == "2026-11-28"
 
 
 def test_shared_context_includes_real_quote_provenance(monkeypatch):

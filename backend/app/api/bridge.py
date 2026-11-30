@@ -11,13 +11,13 @@ import json
 import os
 import re
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.api.overview import market_overview
 from app.api.kline import get_daily
-from app.services.kline_sync import selected_minute_source, sync_minute_batch
+from app.services.kline_sync import selected_minute_source, sync_daily_batch, sync_minute_batch
 from app.services.portfolio_account import normalize_snapshot, unavailable
 from app.tickflow.capabilities import Cap
 from app.services.market_data_service import batch_completeness, freshness, minute_bars, minute_quality, quote_snapshot
@@ -201,7 +201,22 @@ def shared_context(
             kline_sources[qualified] = str(result.get("source") or "unlabeled")
         except Exception:
             # One unavailable symbol must not prevent the rest of the context.
-            continue
+            # ETF/index detail routes can be empty while the licensed raw
+            # TickFlow daily batch is available; use that read-only path
+            # instead of falling through to an unrelated public source.
+            try:
+                end = date.today()
+                start = end - timedelta(days=max(40, min(days * 2, 520)))
+                frame = sync_daily_batch([qualified], start_time=datetime.combine(start, datetime.min.time(), _CN), end_time=datetime.combine(end, datetime.max.time(), _CN), batch_size=100)
+                rows = frame.filter(frame["symbol"] == qualified).sort("date").tail(days).to_dicts() if not frame.is_empty() else []
+                if rows:
+                    for row in rows:
+                        if hasattr(row.get("date"), "isoformat"):
+                            row["date"] = row["date"].isoformat()
+                    klines.append({"symbol": qualified, "rows": rows, "source": "TickFlow Pro"})
+                    kline_sources[qualified] = "TickFlow Pro"
+            except Exception:
+                continue
     sources = sorted(set(kline_sources.values()))
     # Keep the AI bridge useful for the current screen as well as historical
     # analysis.  A quote failure must not make valid daily context disappear.
