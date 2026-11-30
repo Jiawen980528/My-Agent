@@ -6,6 +6,6 @@
 
 1. 用微信开发者工具导入本目录；在 `project.config.json` 填入你自己的 AppID。
 2. 在小程序后台将 `https://agent.xdailab.com` 配置为 request 合法域名。
-3. 首次打开看板页，在“访问令牌”输入框粘贴当前账户的 API Token，点击“保存并验证”。请求会按后端认证约定发送为 `Authorization: Bearer <token>`；令牌只保存在微信本机存储，不写入源码。公网使用时需在服务端允许 API Token 远程访问（`API_TOKEN_LOCAL_ONLY=0`），接口地址见 `utils/api.js`。
+3. 在网页的 API Token 设置中创建令牌，至少勾选 `read:market`、`read:analysis`、`paper:trade` 三个 scope。首次打开看板页，在“访问令牌”输入框粘贴当前账户的 API Token，点击“保存并验证”。请求会按后端认证约定发送为 `Authorization: Bearer <token>`；令牌只保存在微信本机存储，不写入源码。公网使用时需在服务端允许 API Token 远程访问（`API_TOKEN_LOCAL_ONLY=0`），接口地址见 `utils/api.js`。
 
 当前页面：看板、我的持仓、预测复盘、推荐/选股、持仓推演和模拟盘。看板复用网页同一市场总览接口，显示情绪/宽度、实时指数双线、全天量能预测对比、强势行业/概念及真实成分摘要、集合竞价三种历史口径和预测复盘；每 30 秒刷新一次。请求统一走 `apiBase + /quant/...`（当前生产地址即 `/quant/api/myagent/quant/...`），网页端新增字段会通过同一 JSON 接口兼容，不在小程序内复制行情计算逻辑。持仓页支持截图识别候选和手工录入，但识别结果不会自动保存，数量/成本必须人工确认。小程序只做研究、提醒和模拟展示，不包含真实下单。

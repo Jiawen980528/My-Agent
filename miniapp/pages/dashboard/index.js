@@ -14,12 +14,14 @@ Page({
     this.onHide()
     const token = app.globalData.getToken()
     this.setData({ token })
-    if (token) {
-      this.loadMarket(); this.loadMarketCurve(); this.loadHoldings(); this.loadAuction(); this.loadForecast()
-      this.refreshTimer = setInterval(() => { this.loadMarket(); this.loadMarketCurve(); this.loadHoldings(); this.loadAuction(); this.loadForecast() }, 30000)
-    }
+    if (token) this.startRefresh()
   },
   onHide() { if (this.refreshTimer) { clearInterval(this.refreshTimer); this.refreshTimer = null } },
+  startRefresh() {
+    this.onHide()
+    this.loadMarket(); this.loadMarketCurve(); this.loadHoldings(); this.loadAuction(); this.loadForecast()
+    this.refreshTimer = setInterval(() => { this.loadMarket(); this.loadMarketCurve(); this.loadHoldings(); this.loadAuction(); this.loadForecast() }, 30000)
+  },
   onTokenInput(event) { this.setData({ token: event.detail.value }) },
   saveToken() {
     const token = String(this.data.token || '').trim()
@@ -27,8 +29,13 @@ Page({
     app.globalData.setToken(token)
     this.setData({ status: '验证中…', statusClass: 'muted' })
     request('/quant/tickflow/status')
-      .then(() => { this.setData({ status: '已连接，可读取研究数据', statusClass: 'success' }); this.loadMarket(); this.loadMarketCurve(); this.loadHoldings(); this.loadAuction(); this.loadForecast() })
+      .then(() => { this.setData({ status: '已连接，可读取研究数据', statusClass: 'success' }); this.startRefresh() })
       .catch(error => this.setData({ status: error.message || '令牌无效或服务不可用', statusClass: 'error' }))
+  },
+  clearToken() {
+    app.globalData.clearToken()
+    this.onHide()
+    this.setData({ token: '', status: '未验证', statusClass: 'muted', market: null, marketOverview: null, marketVolume: null, holdings: [], auction: null, forecastSummary: null, marketError: '', holdingsError: '', auctionError: '', forecastError: '' })
   },
   loadMarket() {
     const safe = promise => promise.then(value => ({ status: 'fulfilled', value })).catch(reason => ({ status: 'rejected', reason }))
