@@ -5,15 +5,44 @@ function codeOnly(value) { return String(value || '').replace(/\D/g, '').slice(0
 Page({
   data: {
     items: [], source: '', error: '', busy: false, ocrBusy: false, candidates: [],
-    code: '', name: '', quantity: '', cost: '', selected: '', holdingSource: 'manual',
+    code: '', name: '', quantity: '', cost: '', selected: '', holdingSource: 'manual', selectedHolding: null, minuteRows: [], minuteSource: '', minuteError: '',
   },
+  onLoad(options) { if (options && options.symbol) this.setData({ selected: decodeURIComponent(options.symbol) }) },
   onShow() { this.onHide(); this.load(); this.refreshTimer = setInterval(() => this.load(), 30000) },
   onHide() { if (this.refreshTimer) { clearInterval(this.refreshTimer); this.refreshTimer = null } },
   load() {
     this.setData({ error: '' })
     request('/quant/portfolio/snapshot')
-      .then(data => this.setData({ items: (data.items || []).filter(item => item.is_recorded_holding === true), source: data.source || '来源未标注' }))
+      .then(data => {
+        const items = (data.items || []).filter(item => item.is_recorded_holding === true)
+        const selectedHolding = items.find(item => item.symbol === this.data.selected) || this.data.selectedHolding
+        this.setData({ items, selectedHolding, source: data.source || '来源未标注' })
+        if (selectedHolding?.symbol) this.loadMinute(selectedHolding.symbol)
+      })
       .catch(error => this.setData({ error: error.message || '持仓暂不可用' }))
+  },
+  openHolding(event) {
+    const item = this.data.items.find(row => row.symbol === event.currentTarget.dataset.symbol)
+    if (!item) return
+    this.setData({ selected: item.symbol, selectedHolding: item, minuteRows: [], minuteError: '' })
+    this.loadMinute(item.symbol)
+  },
+  loadMinute(symbol) {
+    request(`/quant/portfolio/minute/${encodeURIComponent(symbol)}`)
+      .then(data => {
+        const rows = (data.rows || []).filter(row => Number.isFinite(Number(row.close))).slice(-240)
+        this.setData({ minuteRows: rows, minuteSource: data.source || '来源未标注', minuteError: rows.length ? '' : '当前没有可用的真实分钟数据' })
+        if (rows.length) this.drawMinute(rows)
+      })
+      .catch(error => this.setData({ minuteRows: [], minuteSource: '', minuteError: error.message || '实时分时暂不可用' }))
+  },
+  drawMinute(rows) {
+    const values = rows.map(row => Number(row.close))
+    const min = Math.min(...values); const max = Math.max(...values); const span = max - min || 1
+    const ctx = wx.createCanvasContext('holdingMinute', this); const width = 690; const height = 220
+    ctx.setStrokeStyle('#60a5fa'); ctx.setFillStyle('#60a5fa22'); ctx.setLineWidth(3); ctx.beginPath()
+    values.forEach((value, index) => { const x = values.length === 1 ? width / 2 : index / (values.length - 1) * width; const y = 14 + (max - value) / span * (height - 36); if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y) })
+    ctx.stroke(); ctx.draw()
   },
   onFieldInput(event) { this.setData({ [event.currentTarget.dataset.field]: event.detail.value, holdingSource: 'manual' }) },
   openDecision() { wx.navigateTo({ url: '/pages/decision/index' }) },
