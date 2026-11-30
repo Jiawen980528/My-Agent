@@ -53,6 +53,7 @@ def test_flat_stock_can_be_leader_of_a_falling_concept(tmp_path):
     leader = items["人工智能"]["leader"]
     assert leader["name"] == "平盘"
     assert leader["change_pct"] == 0.0
+    assert [member["name"] for member in items["人工智能"]["members"]] == ["平盘", "跌一", "跌三"]
 
 
 def test_leader_falls_back_to_none_pct_last(tmp_path):

@@ -524,6 +524,8 @@ export interface OverviewDimensionRankItem {
     name?: string | null
     change_pct?: number | null
   } | null
+  /** 当前板块内按涨跌幅排序的真实成分股摘要。 */
+  members?: { symbol?: string | null; name?: string | null; change_pct?: number | null }[]
 }
 
 export interface OverviewMarket {

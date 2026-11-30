@@ -337,6 +337,12 @@ def _dimension_rank(rows: list[dict], repo, kind: str, limit: int = 5, level: in
         if not changes:
             continue
         leader = max(stocks, key=_leader_sort_key)
+        members = sorted(
+            ({"symbol": s.get("symbol"), "name": s.get("name"), "change_pct": _finite(s.get("change_pct"))}
+             for s in stocks if str(s.get("symbol") or "").strip()),
+            key=lambda s: (s.get("change_pct") is not None, s.get("change_pct") if s.get("change_pct") is not None else -999),
+            reverse=True,
+        )[:5]
         items.append({
             "name": name,
             "count": len(stocks),
@@ -350,6 +356,7 @@ def _dimension_rank(rows: list[dict], repo, kind: str, limit: int = 5, level: in
                 "name": leader.get("name"),
                 "change_pct": _finite(leader.get("change_pct")),
             },
+            "members": members,
         })
 
     leading = sorted(items, key=lambda x: x["avg_pct"], reverse=True)[:limit]
