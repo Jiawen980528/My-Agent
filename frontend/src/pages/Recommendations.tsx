@@ -50,6 +50,7 @@ export function Recommendations() {
   const [aiReply, setAiReply] = useState('')
   const [aiSymbol, setAiSymbol] = useState('')
   const [scope, setScope] = useState<RecommendationScope>('holdings')
+  const [candidateSearch, setCandidateSearch] = useState('')
   const [quoteUpdatedAt, setQuoteUpdatedAt] = useState('')
   const [quoteNotice, setQuoteNotice] = useState('')
   const [holdings, setHoldings] = useState<HoldingLink[]>([])
@@ -186,8 +187,12 @@ export function Recommendations() {
       : scope === 'research-pool'
         ? sorted.filter(item => researchPoolCodes.has(normalizeCode(item.symbol)))
         : sorted
-    return filtered.slice(0, 5)
-  }, [result, scope, holdingCodes, researchPoolCodes])
+    const query = candidateSearch.trim().toLowerCase()
+    const searched = query
+      ? filtered.filter(item => [item.symbol, item.name, item.sector, item.pattern].some(value => String(value || '').toLowerCase().includes(query)))
+      : filtered
+    return searched.slice(0, 5)
+  }, [result, scope, holdingCodes, researchPoolCodes, candidateSearch])
   const linkFor = (item: Candidate) => {
     const code = normalizeCode(item.symbol)
     const holdingMatches = holdings.filter(row => normalizeCode(row.symbol) === code)
@@ -391,6 +396,7 @@ export function Recommendations() {
       {!!legacySummary.warnings?.length && <div className="mt-2 space-y-1 border-t border-warning/20 pt-2 text-warning">{legacySummary.warnings.map(warning => <div key={warning}>⚠ {warning}</div>)}</div>}
     </div>}
     <div className="mb-3 rounded-card border border-accent/30 bg-accent/5 p-3 text-[11px]"><div className="flex flex-wrap items-center justify-between gap-2"><b>推荐范围</b><span className="text-muted">只影响当前候选展示和保存快照，不改变底层扫描</span></div><div className="mt-2 flex flex-wrap gap-2">{([['holdings','仅我的持仓','只给已录入持仓生成操作观察'],['market','全市场候选','用于单独搜索可研究标的'],['research-pool','研究池重合','只看与你的题材/拾贝研究池重合的候选']] as const).map(([value,label,hint]) => <button key={value} type="button" title={hint} onClick={() => setScope(value)} className={`rounded border px-2.5 py-1.5 ${scope === value ? 'border-accent bg-accent/15 text-accent' : 'border-border text-muted hover:text-foreground'}`}>{label}</button>)}</div><p className="mt-2 text-muted">当前：{scope === 'holdings' ? '仅我的持仓；非持仓候选不会进入买卖/做T提醒。' : scope === 'research-pool' ? '研究池重合；仍需在持仓页确认是否属于你的实际持仓。' : '全市场研究；不会自动变成持仓操作建议。'}</p></div>
+    <div className="mb-3 flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface p-3 text-[11px]"><label className="min-w-[220px] flex-1 text-muted">搜索当前扫描候选<input value={candidateSearch} onChange={event => setCandidateSearch(event.target.value)} placeholder="输入代码、名称、板块或形态" className="mt-1 h-8 w-full rounded border border-border bg-elevated px-2 text-xs text-foreground" /></label><span className="text-muted">只在当前扫描结果中搜索；最多展示前 5 条</span>{candidateSearch && <button type="button" onClick={() => setCandidateSearch('')} className="rounded border border-border px-2 py-1 text-muted">清除</button>}</div>
     <div className="mb-3 grid gap-3 rounded-card border border-border bg-surface p-3 md:grid-cols-[1fr_auto]">
       <div><div className="text-xs font-semibold">本次推荐时段</div><div className="mt-2 flex flex-wrap gap-2">{(['集合竞价', '盘中', '轮动'] as const).map(slot => <button key={slot} type="button" onClick={() => setRecommendationSlot(slot)} className={`rounded border px-2.5 py-1.5 text-[11px] ${recommendationSlot === slot ? 'border-accent bg-accent/15 text-accent' : 'border-border text-muted'}`}>{slot}</button>)}</div><div className="mt-3 text-xs font-semibold">本次推荐周期</div><div className="mt-2 flex flex-wrap gap-2">{periodOptions.map(option => <button key={option.value} type="button" onClick={() => setPeriod(option.value)} className={`rounded border px-2.5 py-1.5 text-[11px] ${period === option.value ? 'border-accent bg-accent/15 text-accent' : 'border-border text-muted'}`}>{option.label}</button>)}</div><p className="mt-2 text-[11px] text-muted">{selectedPeriod.hint}；时段和周期会写入不可变推荐快照。</p></div>
       <div className="flex items-end"><div className="text-right"><button type="button" onClick={saveSnapshot} disabled={!result || !canSaveFinal} className="rounded-btn border border-accent/60 px-3 py-2 text-xs text-accent disabled:opacity-40">保存最终推荐快照</button><div className="mt-1 text-[10px] text-muted">需 3–5 只真实候选；不足时只保留研究候选，不补虚假标的</div></div></div>
