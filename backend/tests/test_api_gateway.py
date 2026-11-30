@@ -69,6 +69,7 @@ def test_required_scope_mapping():
     assert f("GET", "/api/paper/overview") == "paper:trade"
     assert f("POST", "/api/paper/orders") == "paper:trade"
     assert f("GET", "/api/myagent/market-volume-forecast") == "read:market"
+    assert f("GET", "/api/market-recap/auction-benchmark") == "read:market"
     assert f("GET", "/api/myagent/fund-flow/sectors") == "read:market"
     assert f("GET", "/api/myagent/quant/tickflow/status") == "read:market"
     assert f("GET", "/api/myagent/quant/portfolio/snapshot") == "paper:trade"
