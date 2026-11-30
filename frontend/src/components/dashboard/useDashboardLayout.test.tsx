@@ -61,6 +61,18 @@ describe('useDashboardLayout', () => {
     expect(latest!.items).toEqual(DEFAULT_LAYOUT)
   })
 
+  it('keeps a user-resized 18-row cockpit instead of migrating it back', () => {
+    prefsData = { dashboard_layout: { v: 1, items: DEFAULT_LAYOUT.map(item => item.t === 'market-cockpit' ? { ...item, h: 18 } : { ...item }) } }
+    mountHarness()
+    expect(latest!.items.find(item => item.t === 'market-cockpit')?.h).toBe(18)
+  })
+
+  it('normalizes the legacy 16-row cockpit to the new minimum height', () => {
+    prefsData = { dashboard_layout: { v: 1, items: DEFAULT_LAYOUT.map(item => item.t === 'market-cockpit' ? { ...item, h: 16 } : { ...item }) } }
+    mountHarness()
+    expect(latest!.items.find(item => item.t === 'market-cockpit')?.h).toBe(18)
+  })
+
   it('renders normalized saved layout from prefs', () => {
     prefsData = {
       dashboard_layout: { v: 1, items: [{ i: 'indices', t: 'indices', x: 0, y: 0, w: 99, h: 2 }] },

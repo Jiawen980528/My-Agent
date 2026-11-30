@@ -81,7 +81,10 @@ export function useDashboardLayout(): {
       || !normalized.some(item => item.t === 'auction-benchmark')
       || !normalized.some(item => item.t === 'recommendations')
     // 驾驶舱内容包含雷达、版本对比、竞价、量能和历史经验；旧高度会把后半段裁掉。
-    const shortCockpit = normalized.some(item => item.t === 'market-cockpit' && item.h < 20)
+    // 18 行是新版组件允许的最小高度，用户可以主动缩到这个尺寸。
+    // 只把旧版 16 行及以下的布局迁移到新版默认高度，避免每次加载覆盖
+    // 用户自己保存的合法尺寸。
+    const shortCockpit = normalized.some(item => item.t === 'market-cockpit' && item.h < 18)
     const customWindows = sanitizeHomeItems(normalized.filter(item =>
       (item.t === 'page-panel' || item.t === 'ext-link') && !removedFromHome.has(item.t),
     ))
