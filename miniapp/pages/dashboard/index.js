@@ -1,7 +1,7 @@
 const { request, requestCore } = require('../../utils/api')
 const app = getApp()
 Page({
-  data: { token: '', status: '未验证', statusClass: 'muted', market: null, marketError: '', marketBars: [], marketLeadingBars: [], marketLeadingCoverage: 0, hasLeadingLine: false, marketCurveSource: '', marketCurveError: '', holdings: [], holdingsSource: '', holdingsError: '', auction: null, auctionVersions: [], auctionError: '', forecastSummary: null, forecastItems: [], forecastError: '' },
+  data: { token: '', status: '未验证', statusClass: 'muted', market: null, marketOverview: null, marketVolume: null, marketGuide: '', marketAmountText: '不可用', volumeForecastText: '不可用', volumePriorText: '—', volumeMedianText: '—', sectorSummaries: [], marketError: '', marketBars: [], marketLeadingBars: [], marketLeadingCoverage: 0, hasLeadingLine: false, marketCurveSource: '', marketCurveError: '', holdings: [], holdingsSource: '', holdingsError: '', auction: null, auctionVersions: [], auctionError: '', forecastSummary: null, forecastItems: [], forecastError: '' },
   onShow() {
     this.onHide()
     const token = app.globalData.getToken()
@@ -23,8 +23,21 @@ Page({
       .catch(error => this.setData({ status: error.message || '令牌无效或服务不可用', statusClass: 'error' }))
   },
   loadMarket() {
-    request('/quant/sentiment')
-      .then(data => this.setData({ market: data.current || null, marketError: '' }))
+    Promise.all([request('/quant/sentiment'), requestCore('/overview/market'), requestCore('/myagent/market-volume-forecast')])
+      .then(([sentiment, overview, volume]) => {
+        const breadth = overview.breadth || {}
+        const avg = Number(breadth.avg_pct)
+        const up = Number(breadth.up || 0)
+        const down = Number(breadth.down || 0)
+        const guide = breadth.total == null ? '等待真实市场快照' : avg >= 0.5 && up > down * 1.5 ? '偏强：关注量能是否同步放大，靠近压力位不追高' : avg <= -0.5 && down > up * 1.2 ? '偏弱：反抽不当反转，等待支撑与市场宽度改善' : '震荡：等待支撑、压力、量能和板块同步确认'
+        const leading = [...(overview.industry_rank?.leading || []).slice(0, 2), ...(overview.concept_rank?.leading || []).slice(0, 2)]
+          .map(item => { const pct = Number(item.avg_pct); return { name: item.name, pctText: Number.isFinite(pct) ? `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%` : '—', membersText: (item.members || []).slice(0, 3).map(member => `${member.name || member.symbol} ${member.change_pct == null ? '—' : `${Number(member.change_pct) >= 0 ? '+' : ''}${Number(member.change_pct).toFixed(2)}%`}`).join(' · ') || '成分待返回' } })
+        const amount = Number(overview.amount?.total)
+        const forecast = Number(volume.forecast_amount)
+        const prior = Number(volume.current_vs_prior_pct)
+        const median = Number(volume.current_vs_historical_median_pct)
+        this.setData({ market: sentiment.current || null, marketOverview: overview || null, marketVolume: volume || null, marketGuide: guide, marketAmountText: Number.isFinite(amount) && amount > 0 ? `${(amount / 100000000).toFixed(2)}亿` : '不可用', volumeForecastText: Number.isFinite(forecast) && forecast > 0 ? `${(forecast / 100000000).toFixed(2)}亿` : '不可用', volumePriorText: Number.isFinite(prior) ? `${prior >= 0 ? '+' : ''}${prior.toFixed(1)}%` : '—', volumeMedianText: Number.isFinite(median) ? `${median >= 0 ? '+' : ''}${median.toFixed(1)}%` : '—', sectorSummaries: leading, marketError: '' })
+      })
       .catch(error => this.setData({ marketError: error.message || '市场情绪暂不可用' }))
   },
   loadAuction() {
@@ -97,5 +110,5 @@ Page({
       }))
       .catch(error => this.setData({ holdingsError: error.message || '我的个股暂不可用' }))
   },
-  clearToken() { app.globalData.clearToken(); this.setData({ token: '', status: '已清除令牌', statusClass: 'muted', market: null, marketBars: [], marketLeadingBars: [], marketLeadingCoverage: 0, hasLeadingLine: false, marketCurveSource: '', marketCurveError: '', holdings: [], holdingsSource: '', marketError: '', holdingsError: '', auction: null, auctionVersions: [], auctionError: '', forecastSummary: null, forecastItems: [], forecastError: '' }) },
+  clearToken() { app.globalData.clearToken(); this.setData({ token: '', status: '已清除令牌', statusClass: 'muted', market: null, marketOverview: null, marketVolume: null, marketGuide: '', marketAmountText: '不可用', volumeForecastText: '不可用', volumePriorText: '—', volumeMedianText: '—', sectorSummaries: [], marketBars: [], marketLeadingBars: [], marketLeadingCoverage: 0, hasLeadingLine: false, marketCurveSource: '', marketCurveError: '', holdings: [], holdingsSource: '', marketError: '', holdingsError: '', auction: null, auctionVersions: [], auctionError: '', forecastSummary: null, forecastItems: [], forecastError: '' }) },
 })

@@ -7,6 +7,9 @@
 .small { font-size: 18rpx; }
 .forecast-row { display: flex; justify-content: space-between; gap: 16rpx; padding: 14rpx 0; border-top: 1rpx solid #2b3140; }
 .radar-summary { display: flex; flex-direction: column; gap: 6rpx; margin-top: 16rpx; padding: 14rpx; background: #172033; border-radius: 8rpx; }
+.guide-box, .volume-box, .sector-box { display: flex; flex-direction: column; gap: 6rpx; margin-top: 12rpx; padding: 14rpx; background: #11151d; border-radius: 8rpx; }
+.metric-row { display: flex; justify-content: space-between; gap: 12rpx; color: #c8d1df; font-size: 20rpx; }
+.sector-row { display: flex; flex-direction: column; gap: 3rpx; padding-top: 8rpx; border-top: 1rpx solid #2b3140; font-size: 22rpx; }
 .curve { margin-top: 18rpx; padding-top: 14rpx; border-top: 1rpx solid #2b3140; }
 .market-chart { display: block; width: 100%; height: 180rpx; margin-top: 8rpx; background: #11151d; border-radius: 8rpx; }
 .legend { display: flex; flex-wrap: wrap; gap: 18rpx; margin-top: 8rpx; font-size: 20rpx; }
