@@ -1,15 +1,13 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowUpRight, Check, Database, Gauge, GripVertical, Info, Loader2, Play, RefreshCw, RotateCcw, Sparkles, Timer } from 'lucide-react'
 import { DatePicker } from '@/components/DatePicker'
-import { api, type AlertEvent, type DataStatus } from '@/lib/api'
+import { api, type DataStatus } from '@/lib/api'
 import { QK } from '@/lib/queryKeys'
 import { DimensionMembersDialog, type DimensionMembersTarget } from '@/components/DimensionMembersDialog'
 import { useDataStatus, useCapabilities, useSettings, usePreferences } from '@/lib/useSharedQueries'
-import { StockPreviewDialog } from '@/components/StockPreviewDialog'
-import type { NavItem } from '@/lib/listNav'
 import { SettingsModal } from '@/components/data/SettingsModal'
 import { useAdjFactorSyncGate } from '@/components/AdjFactorSyncGate'
 import { STAGE_LABELS } from '@/components/data/ActiveJobCard'
@@ -33,22 +31,13 @@ export function resolveHasNoData(ds?: DataStatus): boolean {
   return (ds.enriched?.trading_days ?? 0) === 0 && (ds.daily?.trading_days ?? 0) === 0
 }
 
-/** 打开个股预览的来源榜 (用于行高亮与切股导航列表) */
-type PreviewSource = 'gain' | 'loss' | 'amount' | 'active' | 'concept' | 'industry' | 'alert'
+/** 看板个股入口统一跳转独立分析页；看板只负责市场摘要，不承载完整个股详情。 */
 
 export function Dashboard() {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const [selectedDate, setSelectedDate] = useState<string | undefined>()
   const [manualFetching, setManualFetching] = useState(false)
-  const [previewStock, setPreviewStock] = useState<{
-    symbol: string
-    name?: string
-    alert?: AlertEvent
-    /** 打开来源榜: 仅高亮来源榜的行 */
-    source?: PreviewSource
-    /** 切股导航列表 (来自来源榜) */
-    navList?: NavItem[]
-  } | null>(null)
   // 板块成分股弹窗 (概念/行业热度卡片行点击)
   const [dimensionTarget, setDimensionTarget] = useState<DimensionMembersTarget | null>(null)
   // 自定义网格布局(持久化 hook: 后端偏好加载 + 本地改动防抖落盘);
@@ -266,12 +255,19 @@ export function Dashboard() {
     hasDepth,
     sealedReady,
     isSealedDegrade,
-    activeSymbol: source => (previewStock?.source === source ? previewStock.symbol : undefined),
-    openStock: (source, symbol, name, navList) =>
-      setPreviewStock({ symbol, name, navList, source: source as PreviewSource }),
+    activeSymbol: () => undefined,
+    openStock: (_source, symbol, name) => {
+      const params = new URLSearchParams({ symbol })
+      if (name) params.set('name', name)
+      navigate(`/stock-analysis?${params.toString()}`)
+    },
     openDimension: setDimensionTarget,
-    openAlert: (event, navList) => {
-      if (event.symbol) setPreviewStock({ symbol: event.symbol, name: event.name ?? undefined, alert: event, source: 'alert', navList })
+    openAlert: (event) => {
+      if (event.symbol) {
+        const params = new URLSearchParams({ symbol: event.symbol })
+        if (event.name) params.set('name', event.name)
+        navigate(`/stock-analysis?${params.toString()}`)
+      }
     },
   }
 
@@ -419,26 +415,14 @@ export function Dashboard() {
         className="fixed bottom-5 left-1/2 z-50 inline-flex -translate-x-1/2 items-center gap-1 rounded-btn bg-accent px-4 py-2 text-xs font-semibold text-white shadow-xl hover:bg-accent/90"
       ><Check className="h-4 w-4" />完成布局 · 启用窗口操作</button>}
 
-      <StockPreviewDialog
-        symbol={previewStock?.symbol ?? null}
-        name={previewStock?.name}
-        triggerInfo={previewStock?.alert ? {
-          price: previewStock.alert.price ?? null,
-          changePct: previewStock.alert.change_pct ?? null,
-          ts: previewStock.alert.ts,
-          signals: previewStock.alert.signals,
-          message: previewStock.alert.message,
-        } : null}
-        navList={previewStock?.navList}
-        onNavigate={(sym, n) => setPreviewStock(prev => prev ? { ...prev, symbol: sym, name: n, alert: undefined } : prev)}
-        onClose={() => setPreviewStock(null)}
-      />
       <DimensionMembersDialog
         target={dimensionTarget}
         onClose={() => setDimensionTarget(null)}
         onStockClick={(symbol, name) => {
           setDimensionTarget(null)
-          setPreviewStock({ symbol, name })
+          const params = new URLSearchParams({ symbol })
+          if (name) params.set('name', name)
+          navigate(`/stock-analysis?${params.toString()}`)
         }}
       />
     </div>
