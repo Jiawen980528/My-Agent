@@ -39,6 +39,7 @@ class MarketVolumeForecastTests(unittest.TestCase):
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["current_cumulative_amount"], 100000.0)
         self.assertEqual(result["forecast_amount"], 200000.0)
+        self.assertIn("不是预测置信区间", result["range_label"])
         self.assertEqual(result["covered_symbol_count"], 100)
         self.assertIn("不是全量分钟", result["coverage_notice"])
 
