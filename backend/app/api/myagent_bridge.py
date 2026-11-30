@@ -670,7 +670,8 @@ async def _fetch_tickflow_sector_curve_from_ths(request: Request, code: str, nam
             "normalized": True,
             "notice": f"真实成分 {len(symbols)} 只，曲线由 TickFlow 分钟K 等权聚合；资金流仍单独取可核验接口。",
         }
-    except (OSError, httpx.HTTPError, ValueError, KeyError, TypeError, RuntimeError, AttributeError):
+    except (OSError, httpx.HTTPError, ValueError, KeyError, TypeError, RuntimeError, AttributeError) as exc:
+        logger.warning("THS/TickFlow board curve unavailable for %s (%s): %s", code, type(exc).__name__, exc)
         return None
 
 
