@@ -259,7 +259,10 @@ export function DecisionGuide() {
     day_risk_used: rawAccount.day_risk_used ?? snapshot.data?.day_risk_used,
   }
   const decision = useQuery({
-    queryKey: ['decision-guide-assist', selected?.item.symbol, selected?.last, selected?.bars.at(-1)?.datetime, linkedBoardCode, boardPct, defensiveBoard?.code, defensivePct, accountContext.verified, tradeHistory.data?.trades?.length, marketOverview.data?.as_of, marketVolumeForecast.data?.as_of, multiPeriod.data?.as_of, totalRiskBudget, positionRiskPct],
+    // A live minute candle may change high/low/close while keeping the same
+    // timestamp. Include support/resistance and the latest OHLC in the key so
+    // the decision text follows the current candle, not the previous snapshot.
+    queryKey: ['decision-guide-assist', selected?.item.symbol, selected?.last, selected?.support, selected?.resistance, selected?.bars.at(-1)?.datetime, selected?.bars.at(-1)?.high, selected?.bars.at(-1)?.low, selected?.bars.at(-1)?.close, linkedBoardCode, boardPct, defensiveBoard?.code, defensivePct, accountContext.verified, tradeHistory.data?.trades?.length, marketOverview.data?.as_of, marketVolumeForecast.data?.as_of, multiPeriod.data?.as_of, totalRiskBudget, positionRiskPct],
     queryFn: async () => {
       const response = await fetch('/quant/api/myagent/decision/assist', {
         method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },

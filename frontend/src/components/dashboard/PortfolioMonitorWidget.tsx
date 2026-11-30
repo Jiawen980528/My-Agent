@@ -625,7 +625,11 @@ function DecisionGuidePanel({ items, day, minuteData, source, aiText, aiBusy, ex
     return { item, last, change, support, resistance, rangeWidth, trend, action, advice, pullbackPct, time: rows.at(-1)?.datetime }
   })
   const strictDecisions = useQuery({
-    queryKey: ['portfolio-strict-decisions', day, items.map(item => item.symbol).join(','), guides.map(row => row.time).join(',')],
+    // Minute bars can update the current candle's high/low/close without
+    // changing its timestamp. Include those values in the key so support,
+    // resistance and the operation reminder are recomputed immediately
+    // instead of waiting for a new candle.
+    queryKey: ['portfolio-strict-decisions', day, items.map(item => item.symbol).join(','), guides.map(row => `${row.time ?? ''}:${row.last ?? ''}:${row.support ?? ''}:${row.resistance ?? ''}`).join('|')],
     queryFn: async () => {
       const get = async <T,>(url: string): Promise<T | null> => { try { return await json<T>(url) } catch { return null } }
       const [market, forecast, snapshot, history, defensiveCatalog, external] = await Promise.all([
