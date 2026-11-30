@@ -83,4 +83,4 @@ def test_current_market_forecast_fails_closed_without_full_minute_capability(mon
     result = asyncio.run(myagent_bridge.market_volume_forecast(request, trade_date=date.today()))
 
     assert result["status"] == "unavailable"
-    assert "全量分钟能力" in result["reason"]
+    assert "实时累计成交额" in result["reason"]

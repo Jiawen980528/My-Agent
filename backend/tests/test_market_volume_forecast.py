@@ -1,6 +1,6 @@
 import unittest
 
-from app.services.market_volume_forecast import aggregate_amount_rows, forecast_market_amount
+from app.services.market_volume_forecast import aggregate_amount_rows, forecast_market_amount, forecast_market_amount_from_snapshot
 
 
 class MarketVolumeForecastTests(unittest.TestCase):
@@ -29,6 +29,18 @@ class MarketVolumeForecastTests(unittest.TestCase):
         self.assertEqual(result["historical_median_amount"], 600)
         self.assertAlmostEqual(result["current_vs_prior_pct"], -83.33, places=2)
         self.assertEqual(result["current_vs_historical_median_pct"], result["current_vs_prior_pct"])
+
+    def test_snapshot_fallback_uses_real_cumulative_amount_and_time_ratio(self):
+        rows = [{"symbol": f"S{i:04d}", "amount": 1000.0} for i in range(100)]
+        result = forecast_market_amount_from_snapshot(
+            rows, [200000.0, 220000.0, 240000.0],
+            progress_ratio=0.5, as_of="10:30", source="TickFlow实时行情快照",
+        )
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["current_cumulative_amount"], 100000.0)
+        self.assertEqual(result["forecast_amount"], 200000.0)
+        self.assertEqual(result["covered_symbol_count"], 100)
+        self.assertIn("不是全量分钟", result["coverage_notice"])
 
 
 if __name__ == "__main__":

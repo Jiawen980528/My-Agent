@@ -56,3 +56,70 @@ def forecast_market_amount(current_rows: list[dict[str, Any]],
             "comparison_notice": "最近可用历史分区按接口返回顺序排列；缺失交易日时不冒充严格昨日。",
         })
     return result
+
+
+def forecast_market_amount_from_snapshot(
+    current_rows: list[dict[str, Any]],
+    historical_totals: list[float],
+    *,
+    progress_ratio: float,
+    as_of: str,
+    source: str = "实时行情快照累计成交额",
+) -> dict[str, Any]:
+    """Forecast from real full-market snapshot cumulative amounts.
+
+    This is the honest Pro-tier fallback when ``full_minute`` is unavailable:
+    each row's ``amount`` is already the instrument's real same-day cumulative
+    turnover.  The only extrapolation is the explicit trading-session elapsed
+    ratio; no price, volume, or partial minute partition is substituted.
+    """
+    amounts: list[float] = []
+    symbols: set[str] = set()
+    for row in current_rows:
+        try:
+            value = float(row.get("amount"))
+        except (TypeError, ValueError):
+            continue
+        if value >= 0:
+            amounts.append(value)
+            if row.get("symbol"):
+                symbols.add(str(row["symbol"]))
+    totals = []
+    for value in historical_totals:
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            continue
+        if number > 0:
+            totals.append(number)
+    current_total = sum(amounts)
+    if len(amounts) < 100 or current_total <= 0:
+        return {"status": "unavailable", "reason": "实时全市场快照覆盖不足或缺少累计成交额"}
+    if len(totals) < 3:
+        return {"status": "unavailable", "reason": "缺少至少 3 个可比交易日的全市场成交额"}
+    ratio = max(0.05, min(1.0, float(progress_ratio)))
+    estimates = [current_total / ratio]
+    history_mid = median(totals)
+    p10 = sorted(totals)[max(0, int(len(totals) * 0.1) - 1)]
+    p90 = sorted(totals)[min(len(totals) - 1, max(0, int(len(totals) * 0.9)))]
+    return {
+        "status": "ok",
+        "as_of": as_of,
+        "current_cumulative_amount": round(current_total, 2),
+        "forecast_amount": round(estimates[0], 2),
+        "forecast_low": round(p10, 2),
+        "forecast_high": round(p90, 2),
+        "sample_days": len(totals),
+        "method": "实时快照累计成交额 / 交易时段已进行比例；区间取历史全市场日成交额分位数",
+        "source": source,
+        "stale": False,
+        "symbol_count": len(symbols),
+        "covered_symbol_count": len(symbols),
+        "coverage_pct": round(len(symbols) / len(current_rows) * 100, 2) if current_rows else 0.0,
+        "full_market": True,
+        "coverage_notice": "使用 TickFlow 实时快照的全市场累计成交额；不是全量分钟分区。",
+        "prior_session_amount": round(totals[0], 2),
+        "historical_median_amount": round(history_mid, 2),
+        "current_vs_prior_pct": round((current_total / ratio / totals[0] - 1) * 100, 2) if totals[0] else None,
+        "current_vs_historical_median_pct": round((current_total / ratio / history_mid - 1) * 100, 2) if history_mid else None,
+    }

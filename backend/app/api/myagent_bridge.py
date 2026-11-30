@@ -8,7 +8,7 @@ import logging
 import re
 import sqlite3
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time as clock_time, timedelta
 from zoneinfo import ZoneInfo
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -20,7 +20,7 @@ from app.services import ptrade_replay
 from app.services.decision_engine import build_decision
 from app.services.kline_sync import fetch_minute_single, selected_minute_source
 from app.services.volume_forecast import forecast_amount
-from app.services.market_volume_forecast import forecast_market_amount
+from app.services.market_volume_forecast import forecast_market_amount, forecast_market_amount_from_snapshot
 from app.services.market_data_service import quote_snapshot
 from app.services import forecast_reviews
 from app.services import sector_rotation
@@ -223,17 +223,62 @@ async def market_volume_forecast(request: Request, trade_date: date | None = Que
     # current-day result requires the live full-minute service to be usable.
     refresh = getattr(request.app.state, "minute_refresh", None)
     if selected == today and refresh is not None and not refresh.capability_ok():
+        quote_service = getattr(request.app.state, "quote_service", None)
+
+        def snapshot_fallback() -> dict[str, Any] | None:
+            if quote_service is None:
+                return None
+            try:
+                status = quote_service.status()
+                rows = quote_service.get_quotes_compat().to_dicts()
+                # Daily parquet stores the same real per-stock amount in yuan.
+                history_rows = repo.execute_all(
+                    "SELECT date, SUM(amount) AS total FROM kline_daily "
+                    "WHERE date < ? AND amount IS NOT NULL GROUP BY date "
+                    "ORDER BY date DESC LIMIT 5",
+                    [selected.isoformat()],
+                )
+                historical = [float(row[1]) for row in history_rows if row[1] is not None]
+                now = datetime.now(ZoneInfo("Asia/Shanghai"))
+                minutes = 0.0
+                if now.time() >= clock_time(9, 30):
+                    minutes = min(120.0, max(0.0, (now.hour * 60 + now.minute + now.second / 60) - 570.0))
+                    if now.time() >= clock_time(13, 0):
+                        minutes = 120.0 + min(120.0, max(0.0, (now.hour * 60 + now.minute + now.second / 60) - 780.0))
+                progress = min(1.0, minutes / 240.0)
+                if not status.get("enabled") or not status.get("running") or progress <= 0:
+                    return None
+                result = forecast_market_amount_from_snapshot(
+                    rows, historical, progress_ratio=progress,
+                    as_of=now.strftime("%H:%M"),
+                    source=f"{selected_minute_source()}实时行情快照",
+                )
+                result["quote_age_ms"] = status.get("quote_age_ms")
+                return result
+            except Exception:  # noqa: BLE001
+                return None
+
+        fallback = await asyncio.to_thread(snapshot_fallback)
+        if fallback is not None and fallback.get("status") == "ok":
+            return {
+                **fallback,
+                "trade_date": selected.isoformat(),
+                "forecast_window": "当前数据时点 → 当日收盘",
+                "scope": "全A股票（TickFlow实时快照累计）",
+                "historical_days_available": fallback.get("sample_days", 0),
+                "data_is_real": True,
+            }
         return {
             "status": "unavailable",
             "trade_date": selected.isoformat(),
             "forecast_window": "当前数据时点 → 当日收盘",
-            "source": f"{selected_minute_source()}全市场分钟分区",
-            "scope": "全A股票（已落盘分钟分区）",
+            "source": f"{selected_minute_source()}实时行情快照",
+            "scope": "全A股票（TickFlow实时快照累计）",
             "symbol_count": 0,
             "covered_symbol_count": 0,
             "historical_days_available": 0,
             "data_is_real": True,
-            "reason": "当前路由未启用全量分钟能力，不能用旧分区冒充今日全市场量能预测。",
+            "reason": "当前没有可用的全市场分钟权限，也没有足够新鲜的实时累计成交额快照。",
         }
 
     def load() -> tuple[list[dict], list[list[dict]], int, int]:
