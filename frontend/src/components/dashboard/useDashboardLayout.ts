@@ -56,12 +56,8 @@ export function useDashboardLayout(): {
     // 看板首页只承担“市场 + 我的个股”监控。暗黑模拟盘和大而全的持仓工作区
     // 仍保留在各自页面，但不再自动塞进首页，避免首页被个人模拟内容淹没。
     const removedFromHome = new Set(['paper-summary', 'portfolio-monitor'])
-    const legacyLargeHomeWidgets = new Set([
-      'distribution', 'radar', 'recommendations', 'market-news', 'fund-flow', 'sector-watch',
-    ])
     const defaultIds = new Set(DEFAULT_LAYOUT.map(item => item.i))
     const hasLegacyHomeLayout = normalized.some(item => removedFromHome.has(item.t) || isStandalonePortfolioPage(item))
-      || normalized.some(item => legacyLargeHomeWidgets.has(item.t))
     const oldDefaultMarketFirstLayout = normalized.some(item => item.t === 'market-overview' && item.x === 0 && item.y === 4 && item.w === 8)
       && normalized.some(item => item.t === 'holdings' && item.x === 8 && item.y === 4 && item.w === 4)
       && normalized.every(item => defaultIds.has(item.i))
