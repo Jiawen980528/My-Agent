@@ -117,7 +117,17 @@ function MarketCockpitWidget({ ctx }: { ctx: WidgetCtx }) {
     queryFn: async () => {
       const response = await fetch('/quant/api/myagent/forecast-review', { credentials: 'include' })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      return response.json() as Promise<{ summary?: { resolved?: number; success_rate?: number | null; pending?: number } }>
+      return response.json() as Promise<{
+        summary?: { resolved?: number; success_rate?: number | null; pending?: number }
+        items?: Array<{
+          id?: string
+          trade_date?: string
+          source?: string
+          status?: 'pending' | 'hit' | 'miss'
+          forecast_amount?: number
+          actual_amount?: number
+        }>
+      }>
     },
     staleTime: 60_000,
   })
@@ -156,9 +166,15 @@ function MarketCockpitWidget({ ctx }: { ctx: WidgetCtx }) {
     : '等待真实分钟成交额样本'
   const aiStatusText = aiStatus.isLoading ? '读取配置…' : aiStatus.data?.configured ? `${aiStatus.data.provider ?? 'AI'} 已配置` : '未配置，使用规则指引'
   const aiPreview = review.content.trim().replace(/[#*_`]/g, '').replace(/\s+/g, ' ').slice(0, 260)
+  const historyItems = (forecastReview.data?.items ?? []).slice(0, 3)
+  const historyStatus = (status?: string) => status === 'hit' ? '命中' : status === 'miss' ? '偏离' : '待复盘'
+  const historyTone = (status?: string) => status === 'hit' ? 'text-bull' : status === 'miss' ? 'text-bear' : 'text-warning'
+  const historyContext = historyItems.length
+    ? `最近历史样本：${historyItems.map(item => `${item.trade_date ?? '未知日期'} ${historyStatus(item.status)}${item.source ? `(${item.source})` : ''}`).join('；')}`
+    : '暂无可引用的历史样本'
   const runAiGuide = () => {
     if (aiGenerating) return
-    void startReviewGeneration(undefined, `请基于当前真实市场快照生成简短的看板操作指引：市场状态${direction}，情绪${ctx.data.emotion.score}，上涨${ctx.data.breadth.up}、下跌${ctx.data.breadth.down}，成交额${fmtBigNum(ctx.data.amount.total)}，竞价样本均值${avgAuction == null ? '不可用' : `${avgAuction.toFixed(2)}%`}。说明观察条件、支撑压力确认和不操作条件；只使用当前可见真实数据，历史复盘只能作为证据，不得自动下单或虚构信号。`)
+    void startReviewGeneration(undefined, `请基于当前真实市场快照生成简短的看板操作指引：市场状态${direction}，情绪${ctx.data.emotion.score}，上涨${ctx.data.breadth.up}、下跌${ctx.data.breadth.down}，成交额${fmtBigNum(ctx.data.amount.total)}，竞价样本均值${avgAuction == null ? '不可用' : `${avgAuction.toFixed(2)}%`}。${historyContext}。说明观察条件、支撑压力确认和不操作条件；只使用当前可见真实数据，历史复盘只能作为证据，不得自动下单或虚构信号。`)
   }
   return sectionCard(
     <div className="flex h-full min-h-0 flex-col">
@@ -189,7 +205,7 @@ function MarketCockpitWidget({ ctx }: { ctx: WidgetCtx }) {
           <div className="flex items-center justify-between text-[10px]"><span>竞价样本均值</span><b className={cn('font-mono', avgAuction == null ? 'text-muted' : avgAuction >= 0 ? 'text-bull' : 'text-bear')}>{avgAuction == null ? '不可用' : `${avgAuction >= 0 ? '+' : ''}${avgAuction.toFixed(2)}%`}</b></div>
           <div className="flex items-center justify-between text-[10px]"><span>历史验证最强版本</span><b className={strongest ? 'text-bull' : 'text-muted'}>{strongest ? `${strongest.label} ${strongest.avg! >= 0 ? '+' : ''}${strongest.avg!.toFixed(2)}% · ${strongest.values.length}样本` : '样本不足'}</b></div>
           <div className="rounded bg-base/60 p-1.5 text-[10px]"><div className="flex items-center justify-between"><span>今日量能预测</span><b className={volume.data?.status === 'ok' ? 'text-accent' : 'text-warning'}>{volume.data?.status === 'ok' ? fmtBigNum(volume.data.forecast_amount ?? 0) : '不可用'}</b></div><div className="mt-0.5 text-muted">较最近可用交易日 {cockpitPct(volume.data?.current_vs_prior_pct)} · 较历史中位数 {cockpitPct(volume.data?.current_vs_historical_median_pct)}</div><div className="mt-0.5 text-secondary">{volumeStatus}</div></div>
-          <div className="flex items-center justify-between text-[10px]"><span>历史经验</span><span className="text-muted">已复盘 {forecastReview.data?.summary?.resolved ?? 0} 次 · 命中率 {forecastReview.data?.summary?.success_rate == null ? '样本不足' : `${forecastReview.data.summary.success_rate}%`}</span></div>
+          <div className="rounded bg-base/60 p-1.5 text-[10px]"><div className="flex items-center justify-between"><span>历史经验</span><span className="text-muted">已复盘 {forecastReview.data?.summary?.resolved ?? 0} 次 · 命中率 {forecastReview.data?.summary?.success_rate == null ? '样本不足' : `${forecastReview.data.summary.success_rate}%`} · 待复盘 {forecastReview.data?.summary?.pending ?? 0} 次</span></div>{historyItems.length ? <div className="mt-1 space-y-0.5 border-t border-border/50 pt-1">{historyItems.map(item => <div key={item.id ?? `${item.trade_date}-${item.source}`} className="flex items-center justify-between gap-2"><span className="truncate text-muted">{item.trade_date ?? '未知日期'} · {item.source ?? '未标注'}{item.forecast_amount == null ? '' : ` · 预测 ${fmtBigNum(item.forecast_amount)}`}</span><span className={cn('shrink-0', historyTone(item.status))}>{historyStatus(item.status)}{item.actual_amount == null ? '' : ` ${fmtBigNum(item.actual_amount)}`}</span></div>)}</div> : <div className="mt-1 border-t border-border/50 pt-1 text-muted">暂无可引用的历史样本；先保存预测，收盘后再复盘。</div>}</div>
           <div className="border-t border-border/60 pt-1 text-[10px]"><div className="mb-0.5 flex items-center justify-between"><b>当前强势板块与板块个股</b><span className="text-muted">点击板块/龙头查看成分</span></div>{sectors.length ? sectors.map(item => <div key={`${item.kind}:${item.name}`} className="flex items-center justify-between gap-2 py-0.5"><button type="button" onClick={() => item.source_field && ctx.openDimension({ kind: item.kind, value: item.name, sourceField: item.source_field, date: ctx.data.as_of ?? undefined })} className="min-w-0 truncate text-left hover:text-accent"><span>{item.name}</span> <span className="text-muted">{item.count}只 · {item.leader?.name ?? '龙头待确认'}{item.leader?.change_pct == null ? '' : ` ${item.leader.change_pct >= 0 ? '+' : ''}${item.leader.change_pct.toFixed(2)}%`}</span></button><span className={cn('shrink-0 font-mono', item.avg_pct >= 0 ? 'text-bull' : 'text-bear')}>{item.avg_pct >= 0 ? '+' : ''}{item.avg_pct.toFixed(2)}%</span></div>) : <span className="text-muted">板块数据暂不可用</span>}</div>
           <div className="text-[9px] text-muted">竞价接口：{auction.data?.state === 'ok' ? '已接入真实历史样本' : auction.isLoading ? '读取中…' : '暂无真实样本'}；点击下方竞价卡查看个股。</div>
         </div>
