@@ -8,7 +8,8 @@ Token 通道有两道闸, 认证中间件按序调用:
 
 规则表按顺序匹配 (方法 + 路径前缀); 未命中 = 不对外开放 (403)。
 刻意不放进规则表的: SSE 流端点 (EventSource 无法带 Authorization 头,
-V2 用短期票据解决)、watchlist/监控规则管理、数据同步、设置 —— 保持最小开放面。
+V2 用短期票据解决)、watchlist/监控规则管理(仅开放不落盘的截图识别)、数据同步、
+设置 —— 保持最小开放面。
 """
 from __future__ import annotations
 
@@ -48,6 +49,9 @@ _RULES: list[tuple[str, str, str]] = [
     ("POST", "/api/myagent/forecast-review", "paper:trade"),
     ("POST", "/api/myagent/decision/assist", "read:analysis"),
     ("POST", "/api/myagent/chat", "read:analysis"),
+    # OCR only returns candidates; the user must confirm before any holding or
+    # watchlist write, so this is safe for the miniapp's upload flow.
+    ("POST", "/api/watchlist/import-image", "paper:trade"),
     # read:ext — 扩展数据读取 (Key 状态子路径除外, 属管理面)
     ("GET", "/api/ext-data/schema-all", "read:ext"),
     ("GET", "/api/ext-data/schema/", "read:ext"),
