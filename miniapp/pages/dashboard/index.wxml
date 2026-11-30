@@ -5,7 +5,7 @@
   </view>
   <view class="card">
     <text>小程序访问令牌</text><text class="muted">令牌只保存在本机微信存储，不写入项目源码。可从已登录网页端的开发设置中复制。</text>
-    <input password value="{{token}}" placeholder="输入 X-Admin-Token" bindinput="onTokenInput"/>
+    <input password value="{{token}}" placeholder="输入 API Token" bindinput="onTokenInput"/>
     <view class="buttons"><button size="mini" bindtap="saveToken">保存并验证</button><button size="mini" bindtap="clearToken">清除</button></view>
     <text class="{{statusClass}}">{{status}}</text>
   </view>
