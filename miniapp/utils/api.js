@@ -2,7 +2,7 @@ const app = getApp()
 function request(path, options = {}) {
   const header = Object.assign({}, options.header || {})
   const token = app.globalData.getToken()
-  if (token) header['X-Admin-Token'] = token
+  if (token) header.Authorization = `Bearer ${token}`
   return new Promise((resolve, reject) => wx.request({
     url: `${app.globalData.apiBase}${path}`,
     ...options,
@@ -18,7 +18,7 @@ function request(path, options = {}) {
 function requestCore(path, options = {}) {
   const header = Object.assign({}, options.header || {})
   const token = app.globalData.getToken()
-  if (token) header['X-Admin-Token'] = token
+  if (token) header.Authorization = `Bearer ${token}`
   return new Promise((resolve, reject) => wx.request({
     url: `${app.globalData.apiRoot}${path}`,
     ...options,
@@ -34,7 +34,7 @@ function requestCore(path, options = {}) {
 function upload(path, filePath, options = {}) {
   const token = app.globalData.getToken()
   const header = Object.assign({}, options.header || {})
-  if (token) header['X-Admin-Token'] = token
+  if (token) header.Authorization = `Bearer ${token}`
   return new Promise((resolve, reject) => wx.uploadFile({
     url: `${app.globalData.apiRoot}${path}`,
     filePath,
