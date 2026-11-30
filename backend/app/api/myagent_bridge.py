@@ -19,7 +19,14 @@ from app.config import settings
 from app.services import fund_flow_archive
 from app.services import ptrade_replay
 from app.services.decision_engine import build_decision
-from app.services.kline_sync import fetch_minute_single, selected_minute_source
+from app.services.kline_sync import (
+    _compact_klines_to_df,
+    _datetime_to_ms,
+    _normalize_minute,
+    fetch_minute_single,
+    get_client,
+    selected_minute_source,
+)
 from app.services.volume_forecast import forecast_amount
 from app.services.market_volume_forecast import forecast_market_amount, forecast_market_amount_from_snapshot
 from app.services.market_data_service import quote_snapshot
@@ -620,13 +627,38 @@ async def _fetch_tickflow_sector_curve_from_ths(request: Request, code: str, nam
                     members[symbol.split(".")[0]] = symbol
         symbols = list(members.values())[:500]
         if not symbols:
+            logger.warning("THS/TickFlow board curve has no members for %s (%s)", code, name)
             return None
         repo = request.app.state.repo
         target = await asyncio.to_thread(repo.latest_minute_date_global)
         if target is None:
+            logger.warning("THS/TickFlow board curve has no minute date for %s", code)
             return None
         bars = await asyncio.to_thread(repo.get_minute_batch, symbols, target, "stock")
+        if bars is None or bars.is_empty():
+            # Pro has per-symbol minuteK even when full_minute is not enabled.
+            # Fetch the board constituents in the documented batch size instead
+            # of silently turning a missing local cache into an Eastmoney curve.
+            capset = getattr(request.app.state, "capabilities", None)
+            if capset is None or not capset.has(Cap.KLINE_MINUTE_BY_SYMBOL):
+                return None
+            start = datetime(target.year, target.month, target.day, 9, 25, tzinfo=ZoneInfo("Asia/Shanghai"))
+            end = datetime(target.year, target.month, target.day, 15, 5, tzinfo=ZoneInfo("Asia/Shanghai"))
+            fetched = []
+            for offset in range(0, len(symbols), 100):
+                chunk = symbols[offset:offset + 100]
+                raw = await asyncio.to_thread(
+                    get_client().klines.batch, chunk, period="1m",
+                    start_time=_datetime_to_ms(start), end_time=_datetime_to_ms(end),
+                    count=10000, adjust="forward", as_dataframe=False, show_progress=False,
+                )
+                normalized = _normalize_minute(_compact_klines_to_df(raw), source="tickflow")
+                if not normalized.is_empty():
+                    fetched.append(normalized)
+            if fetched:
+                bars = pl.concat(fetched, how="diagonal_relaxed")
         if bars is None or bars.is_empty() or not {"symbol", "datetime", "close"}.issubset(bars.columns):
+            logger.warning("THS/TickFlow board curve has no bars for %s: members=%d target=%s", code, len(symbols), target)
             return None
         bars = (
             bars.with_columns([
@@ -638,6 +670,7 @@ async def _fetch_tickflow_sector_curve_from_ths(request: Request, code: str, nam
             .filter(pl.col("close").is_finite() & (pl.col("close") > 0))
         )
         if bars.is_empty():
+            logger.warning("THS/TickFlow board curve bars invalid for %s: members=%d target=%s", code, len(symbols), target)
             return None
         refs = bars.group_by("_bare").agg(pl.col("close").sort_by("datetime").first().alias("_ref"))
         buckets = (
@@ -651,6 +684,7 @@ async def _fetch_tickflow_sector_curve_from_ths(request: Request, code: str, nam
             .sort("_bucket")
         )
         if buckets.is_empty():
+            logger.warning("THS/TickFlow board curve buckets empty for %s: members=%d target=%s", code, len(symbols), target)
             return None
         rows = []
         for item in buckets.iter_rows(named=True):
@@ -670,7 +704,8 @@ async def _fetch_tickflow_sector_curve_from_ths(request: Request, code: str, nam
             "normalized": True,
             "notice": f"真实成分 {len(symbols)} 只，曲线由 TickFlow 分钟K 等权聚合；资金流仍单独取可核验接口。",
         }
-    except (OSError, httpx.HTTPError, ValueError, KeyError, TypeError, RuntimeError, AttributeError):
+    except (OSError, httpx.HTTPError, ValueError, KeyError, TypeError, RuntimeError, AttributeError) as exc:
+        logger.warning("THS/TickFlow board curve unavailable for %s (%s): %s", code, type(exc).__name__, exc)
         return None
 
 
