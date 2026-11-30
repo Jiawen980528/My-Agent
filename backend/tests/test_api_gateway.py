@@ -75,6 +75,7 @@ def test_required_scope_mapping():
     assert f("PUT", "/api/myagent/quant/holdings/300324") == "paper:trade"
     assert f("POST", "/api/myagent/quant/predictions/1/review") == "paper:trade"
     assert f("POST", "/api/myagent/decision/assist") == "read:analysis"
+    assert f("POST", "/api/watchlist/import-image") == "paper:trade"
     assert f("DELETE", "/api/myagent/quant/holdings/300324") is None
     assert f("GET", "/api/settings/api-tokens") is None          # Token 管理本身不开放
     assert f("GET", "/api/monitor-rules") is None                # V1 最小面外
