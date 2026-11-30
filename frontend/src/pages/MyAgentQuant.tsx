@@ -17,7 +17,7 @@ async function get<T>(path: string): Promise<T> {
 }
 
 export function MyAgentQuant() {
-  const [tab, setTab] = useState<Tab>('history')
+  const [tab, setTab] = useState<Tab>('holdings')
   const [history, setHistory] = useState<Scan[]>([])
   const [selected, setSelected] = useState<any>(null)
   const [holdings, setHoldings] = useState<Holding[]>([])
