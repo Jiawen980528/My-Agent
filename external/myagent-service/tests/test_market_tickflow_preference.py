@@ -43,3 +43,19 @@ def test_daily_batch_helper_uses_tickflow_bridge(monkeypatch):
     assert captured["path"] == "portfolio-daily-batch"
     assert captured["params"]["symbols"] == "159558.SZ"
     assert result["source"] == "TickFlow Pro"
+
+
+def test_scanner_quote_overlay_uses_tickflow_without_replacing_universe_metadata(monkeypatch):
+    rows = [{"f12": "159558", "f14": "旧名称", "f2": 1.0, "f3": 0.0, "f20": 123.0}]
+    monkeypatch.setattr(market, "get_tickflow_portfolio", lambda path, params: {
+        "source": "TickFlow Pro", "items": [{
+            "symbol": "159558.SZ", "name": "半导体ETF", "price": 1.23,
+            "change_pct": 2.5, "volume": 100, "amount": 123,
+        }],
+    })
+    result, used = market._tickflow_enrich_spots(rows)
+    assert used is True
+    assert result[0]["f14"] == "半导体ETF"
+    assert result[0]["f2"] == 1.23
+    assert result[0]["f3"] == 2.5
+    assert result[0]["f20"] == 123.0

@@ -574,6 +574,46 @@ def quote_symbols(symbols: list[str]) -> dict[str, dict]:
     return result
 
 
+def _tickflow_enrich_spots(rows: list[dict]) -> tuple[list[dict], bool]:
+    """Overlay licensed TickFlow quotes onto the public universe directory.
+
+    The public directory is retained only for the complete symbol/name list
+    and float-share metadata needed by the scanner.  Price, change and live
+    turnover fields used for recommendation context come from TickFlow when
+    its batch quote capability is reachable.
+    """
+    symbols = [str(row.get("f12") or "") for row in rows if re.fullmatch(r"\d{6}", str(row.get("f12") or ""))]
+    by_code = {str(row.get("f12")): row for row in rows}
+    used_tickflow = False
+    for offset in range(0, len(symbols), 100):
+        try:
+            payload = get_tickflow_portfolio("portfolio-quotes", {
+                "symbols": ",".join(_qualified_symbol(code) for code in symbols[offset:offset + 100]),
+            })
+        except (MarketDataError, ValueError, TypeError):
+            continue
+        source = str(payload.get("source") or "")
+        if "TickFlow" not in source:
+            continue
+        used_tickflow = True
+        for item in payload.get("items") or []:
+            code = re.sub(r"\D", "", str(item.get("symbol") or item.get("code") or ""))[-6:]
+            target = by_code.get(code)
+            if not target:
+                continue
+            price = _number(item.get("price") or item.get("last"))
+            pct = _number(item.get("change_pct") if item.get("change_pct") is not None else item.get("pct"))
+            if price > 0:
+                target["f2"], target["f3"] = price, pct
+            if item.get("volume") is not None:
+                target["f5"] = _number(item.get("volume"))
+            if item.get("amount") is not None:
+                target["f6"] = _number(item.get("amount"))
+            if item.get("name"):
+                target["f14"] = str(item["name"])
+    return rows, used_tickflow
+
+
 def depth_quote(symbol: str) -> dict:
     """Return Tencent public level-5 quote data for one A-share symbol."""
     code = str(symbol)
@@ -1016,6 +1056,7 @@ def scan_low_turnover_volume_breakout(*, max_market_cap_yi: float = 100, max_avg
     # conditions are evaluated at the pre-breakout date, not from today's quote.
     spots = _all_sina_spots(enrich=False)
     candidates = spots
+    candidates, quote_source_tickflow = _tickflow_enrich_spots(candidates)
     matches, failures = [], 0
     history_by_symbol: dict[str, dict] = {}
     history_source = "AKShare / 新浪历史行情（只读，非交易接口）"
@@ -1096,7 +1137,13 @@ def scan_low_turnover_volume_breakout(*, max_market_cap_yi: float = 100, max_avg
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "stage_counts": stage_counts, "sector_counts": sector_counts,
         "criteria": {"baseline_days": baseline_days, "max_avg_turnover": max_avg_turnover, "recent_days": recent_days, "volume_multiple": volume_multiple, "max_market_cap_yi": max_market_cap_yi, "min_decline_pct": min_decline_pct, "max_volume_cv": max_volume_cv, "ma_tolerance_pct": ma_tolerance_pct, "exclude_st": exclude_st},
-        "data_source": history_source,
+        "data_source": (
+            f"{history_source} + TickFlow Pro 实时行情（只读）"
+            if quote_source_tickflow and history_by_symbol
+            else "TickFlow Pro 实时行情（只读） + " + history_source
+            if quote_source_tickflow
+            else history_source
+        ),
     }
     with _cache_lock:
         _scan_cache[key] = (time.time(), result)
