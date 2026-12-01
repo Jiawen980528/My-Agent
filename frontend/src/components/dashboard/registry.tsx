@@ -176,6 +176,11 @@ function MarketCockpitWidget({ ctx }: { ctx: WidgetCtx }) {
       : (volume.data?.reason ?? '等待真实分钟成交额样本')
   const aiStatusText = aiStatus.isLoading ? '读取配置…' : aiStatus.data?.configured ? `${aiStatus.data.provider ?? 'AI'} 已配置` : '未配置，使用规则指引'
   const aiPreview = review.content.trim().replace(/[#*_`]/g, '').replace(/\s+/g, ' ').slice(0, 260)
+  const ruleAnalysis = direction.includes('弱')
+    ? `当前偏弱，先防守观察：上涨 ${ctx.data.breadth.up} 只、下跌 ${ctx.data.breadth.down} 只，市场广度尚未改善。反弹只有在量能同步、指数重新站回关键位置且强势板块扩散后才升级判断。`
+    : direction.includes('强')
+      ? `当前偏强，重点确认量价是否同步：上涨 ${ctx.data.breadth.up} 只、下跌 ${ctx.data.breadth.down} 只。靠近压力位不追高，若量能回落或强势板块快速收缩，信号降级为等待。`
+      : `当前处于震荡状态：上涨 ${ctx.data.breadth.up} 只、下跌 ${ctx.data.breadth.down} 只。暂不把单一板块上涨当作反转，等待广度、量能和指数方向至少两项同步确认。`
   const historyItems = (forecastReview.data?.items ?? []).slice(0, 3)
   const predictionItems = (predictionHistory.data?.items ?? []).slice(0, 4)
   const historyStatus = (status?: string) => status === 'hit' ? '命中' : status === 'miss' ? '偏离' : '待复盘'
@@ -220,6 +225,19 @@ function MarketCockpitWidget({ ctx }: { ctx: WidgetCtx }) {
           <div className="border-t border-border/60 pt-1 text-[10px]"><div className="mb-0.5 flex items-center justify-between"><b>当前强势板块与板块个股</b><span className="text-muted">点板块看完整成分 · 点个股看详情</span></div>{sectors.length ? sectors.map(item => <div key={`${item.kind}:${item.name}`} className="py-0.5"><div className="flex items-center justify-between gap-2"><button type="button" onClick={() => item.source_field && ctx.openDimension({ kind: item.kind, value: item.name, sourceField: item.source_field, date: ctx.data.as_of ?? undefined })} className="min-w-0 truncate text-left hover:text-accent"><span>{item.name}</span> <span className="text-muted">{item.count}只</span></button><span className={cn('shrink-0 font-mono', item.avg_pct >= 0 ? 'text-bull' : 'text-bear')}>{item.avg_pct >= 0 ? '+' : ''}{item.avg_pct.toFixed(2)}%</span></div><div className="mt-0.5 flex min-w-0 flex-wrap gap-x-2 gap-y-0.5 pl-1 text-[9px] text-muted">{item.members?.slice(0, 3).map(member => member.symbol ? <Link key={member.symbol} to={`/stock-analysis?symbol=${encodeURIComponent(member.symbol)}`} className="hover:text-accent">{member.name ?? member.symbol} {member.change_pct == null ? '—' : `${member.change_pct >= 0 ? '+' : ''}${member.change_pct.toFixed(2)}%`}</Link> : null) ?? <span>成分明细待接口返回</span>}</div></div>) : <span className="text-muted">板块数据暂不可用</span>}</div>
           <div className="text-[9px] text-muted">竞价接口：{auction.data?.state === 'ok' ? '已接入真实历史样本' : auction.isLoading ? '读取中…' : '暂无真实样本'}；点击下方竞价卡查看个股。</div>
         </div>
+      </div>
+      <div className="mt-2 rounded border border-accent/30 bg-accent/5 p-2 text-[10px]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5"><Bot className="h-3.5 w-3.5 text-accent" /><b>{aiPreview ? 'AI分析结果' : '实时分析与操作指引'}</b><span className="text-muted">{aiPreview ? aiStatusText : '基于当前真实快照的规则分析，点击生成AI补充观点'}</span></div>
+          <button type="button" onClick={runAiGuide} disabled={aiGenerating} className="rounded border border-accent/50 px-2 py-0.5 text-accent disabled:opacity-50">{aiGenerating ? '生成中…' : aiPreview ? '重新分析' : '生成AI分析'}</button>
+        </div>
+        <p className="mt-1 leading-5 text-secondary">{aiPreview || ruleAnalysis}{aiPreview && review.content.length > 260 ? '…' : ''}</p>
+        <div className="mt-1 grid gap-1 border-t border-border/50 pt-1 text-muted sm:grid-cols-3">
+          <span>观察依据：广度 {ctx.data.breadth.total ? `${ctx.data.breadth.up}/${ctx.data.breadth.down}` : '不可用'} · 情绪 {ctx.data.emotion.score}</span>
+          <span>量能：{volume.data?.status === 'ok' ? volumeStatus : '真实量能样本不足，不做推断'}</span>
+          <span>失效条件：指数、量能与强势板块不能同步确认</span>
+        </div>
+        {review.error && <p className="mt-1 text-warning">AI暂不可用：{review.error}</p>}
       </div>
     </div>,
   )
