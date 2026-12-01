@@ -67,10 +67,22 @@ describe('useDashboardLayout', () => {
     expect(latest!.items.find(item => item.t === 'market-cockpit')?.h).toBe(18)
   })
 
-  it('normalizes the legacy 16-row cockpit to the new minimum height', () => {
+  it('keeps a user-resized 16-row cockpit when it is within the new minimum', () => {
     prefsData = { dashboard_layout: { v: 1, items: DEFAULT_LAYOUT.map(item => item.t === 'market-cockpit' ? { ...item, h: 16 } : { ...item }) } }
     mountHarness()
-    expect(latest!.items.find(item => item.t === 'market-cockpit')?.h).toBe(18)
+    expect(latest!.items.find(item => item.t === 'market-cockpit')?.h).toBe(16)
+  })
+
+  it('migrates the previous 20-row default cockpit to the compact default', () => {
+    prefsData = { dashboard_layout: { v: 1, items: DEFAULT_LAYOUT.map(item => {
+      if (item.t === 'market-cockpit') return { ...item, h: 20 }
+      if (item.t === 'holdings') return { ...item, h: 20 }
+      if (item.t === 'market-overview') return { ...item, y: 22 }
+      return item
+    }) } }
+    mountHarness()
+    expect(latest!.items.find(item => item.t === 'market-cockpit')?.h).toBe(14)
+    expect(latest!.items.find(item => item.t === 'holdings')?.h).toBe(14)
   })
 
   it('renders normalized saved layout from prefs', () => {
@@ -101,7 +113,7 @@ describe('useDashboardLayout', () => {
     expect(latest!.items.some(item => item.t === 'portfolio-monitor')).toBe(false)
     expect(latest!.items.some(item => item.t === 'paper-summary')).toBe(false)
     expect(latest!.items.find(item => item.t === 'market-cockpit')?.y).toBe(2)
-    expect(latest!.items.find(item => item.t === 'market-overview')?.y).toBe(22)
+    expect(latest!.items.find(item => item.t === 'market-overview')?.y).toBe(16)
     expect(latest!.items.find(item => item.t === 'holdings')?.y).toBe(2)
   })
 

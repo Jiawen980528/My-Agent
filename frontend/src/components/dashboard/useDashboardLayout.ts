@@ -80,17 +80,17 @@ export function useDashboardLayout(): {
       || !normalized.some(item => item.t === 'market-cockpit')
       || !normalized.some(item => item.t === 'auction-benchmark')
       || !normalized.some(item => item.t === 'recommendations')
-    // 驾驶舱内容包含雷达、版本对比、竞价、量能和历史经验；旧高度会把后半段裁掉。
-    // 18 行是新版组件允许的最小高度，用户可以主动缩到这个尺寸。
-    // 只把旧版 16 行及以下的布局迁移到新版默认高度，避免每次加载覆盖
-    // 用户自己保存的合法尺寸。
-    const shortCockpit = normalized.some(item => item.t === 'market-cockpit' && item.h < 18)
+    // 旧版默认把驾驶舱和持仓窗口都设成 20 行，造成首屏出现大块空白。
+    // 只识别这组旧默认坐标并迁移；用户后来主动调整过的高度不覆盖。
+    const legacyTallCockpitDefault = normalized.some(item => item.t === 'market-cockpit' && item.x === 0 && item.y === 2 && item.w === 8 && item.h >= 20)
+      && normalized.some(item => item.t === 'holdings' && item.x === 8 && item.y === 2 && item.w === 4 && item.h >= 20)
+      && normalized.every(item => defaultIds.has(item.i))
     const oldFullWidthCockpit = normalized.some(item => item.t === 'market-cockpit' && item.x === 0 && item.y === 2 && item.w === 12)
       && normalized.some(item => item.t === 'holdings' && item.y >= 22)
     const customWindows = sanitizeHomeItems(normalized.filter(item =>
       (item.t === 'page-panel' || item.t === 'ext-link') && !removedFromHome.has(item.t),
     ))
-    const needsFullReset = hasLegacyHomeLayout || oldDefaultMarketFirstLayout || oldNarrowMarketLayout || oldMinimalMarketLayout || shortCockpit || oldFullWidthCockpit
+    const needsFullReset = hasLegacyHomeLayout || oldDefaultMarketFirstLayout || oldNarrowMarketLayout || oldMinimalMarketLayout || legacyTallCockpitDefault || oldFullWidthCockpit
       || (incompleteCockpit && customWindows.length === 0)
     // 驾驶舱升级不能吞掉用户自己添加的页面/外链窗口：核心区使用新版默认布局，
     // 自定义窗口作为附加窗口保留并由 compactLayout 安全排布。

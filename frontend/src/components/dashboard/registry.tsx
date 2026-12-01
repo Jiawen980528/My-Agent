@@ -188,12 +188,12 @@ function MarketCockpitWidget({ ctx }: { ctx: WidgetCtx }) {
     void startReviewGeneration(undefined, `请基于当前真实市场快照生成简短的看板操作指引：市场状态${direction}，情绪${ctx.data.emotion.score}，上涨${ctx.data.breadth.up}、下跌${ctx.data.breadth.down}，成交额${fmtBigNum(ctx.data.amount.total)}，竞价样本均值${avgAuction == null ? '不可用' : `${avgAuction.toFixed(2)}%`}。${historyContext}。说明观察条件、支撑压力确认和不操作条件；只使用当前可见真实数据，历史复盘只能作为证据，不得自动下单或虚构信号。`)
   }
   return sectionCard(
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex min-h-0 flex-col">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5"><Sparkles className="h-4 w-4 text-accent" /><div><h2 className="text-sm font-semibold">市场驾驶舱</h2><p className="text-[10px] text-muted">先判断市场环境，再看竞价和板块；个股详情点击右侧我的个股</p></div></div>
         <span className="text-[10px] text-muted">{ctx.data.as_of ?? '最新交易日'} · {ctx.data.quote_status?.is_trading_hours ? '交易中' : '非交易时段'}</span>
       </div>
-      <div className="grid min-h-0 flex-1 gap-2 lg:grid-cols-[220px_minmax(260px,1fr)_minmax(280px,1.2fr)]">
+      <div className="grid min-h-0 items-start gap-2 lg:grid-cols-[220px_minmax(260px,1fr)_minmax(280px,1.2fr)]">
         <div className="rounded border border-accent/30 bg-accent/5 p-1.5"><div className="mb-0.5 flex items-center justify-between"><b className="text-xs">情绪雷达</b><span className={cn('font-mono text-xs font-semibold', directionCls)}>{ctx.data.emotion.score}</span></div><EmotionRadar radar={ctx.data.radar} score={ctx.data.emotion.score} /></div>
         <div className="space-y-1.5 rounded border border-border bg-elevated/30 p-2">
           <div className="flex items-center justify-between"><b className="text-xs">当前市场判断</b><span className={cn('text-xs font-semibold', directionCls)}>{direction}</span></div>
@@ -444,7 +444,7 @@ export const WIDGET_DEFS: WidgetDef[] = [
     render: ctx => <KpiWidget ctx={ctx} />,
   },
   {
-    id: 'market-cockpit', label: '市场驾驶舱', icon: Sparkles, minW: 8, minH: 18, defW: 12, defH: 20,
+    id: 'market-cockpit', label: '市场驾驶舱', icon: Sparkles, minW: 8, minH: 14, defW: 12, defH: 14,
     render: ctx => <MarketCockpitWidget ctx={ctx} />,
   },
   {
@@ -599,17 +599,17 @@ export function minSizeOf(t: WidgetType): { w: number; h: number } {
 export const DEFAULT_LAYOUT: DashboardItem[] = [
   { i: 'indices', t: 'indices', x: 0, y: 0, w: 12, h: 2 },
   // 市场判断占左侧主区，右侧固定保留个人持仓实时小窗；个股详情仍在独立页面打开。
-  { i: 'market-cockpit', t: 'market-cockpit', x: 0, y: 2, w: 8, h: 20 },
-  { i: 'holdings', t: 'holdings', x: 8, y: 2, w: 4, h: 20 },
-  { i: 'market-overview', t: 'market-overview', x: 0, y: 22, w: 8, h: 18 },
-  { i: 'distribution', t: 'distribution', x: 8, y: 32, w: 4, h: 8 },
-  { i: 'concept-rank', t: 'concept-rank', x: 0, y: 40, w: 4, h: 10 },
-  { i: 'industry-rank', t: 'industry-rank', x: 4, y: 40, w: 4, h: 10 },
-  { i: 'auction-benchmark', t: 'auction-benchmark', x: 8, y: 40, w: 4, h: 10 },
-  { i: 'ladder', t: 'ladder', x: 0, y: 50, w: 4, h: 10 },
-  { i: 'trend', t: 'trend', x: 4, y: 50, w: 4, h: 10 },
+  { i: 'market-cockpit', t: 'market-cockpit', x: 0, y: 2, w: 8, h: 14 },
+  { i: 'holdings', t: 'holdings', x: 8, y: 2, w: 4, h: 14 },
+  { i: 'market-overview', t: 'market-overview', x: 0, y: 16, w: 8, h: 18 },
+  { i: 'distribution', t: 'distribution', x: 8, y: 26, w: 4, h: 8 },
+  { i: 'concept-rank', t: 'concept-rank', x: 0, y: 34, w: 4, h: 10 },
+  { i: 'industry-rank', t: 'industry-rank', x: 4, y: 34, w: 4, h: 10 },
+  { i: 'auction-benchmark', t: 'auction-benchmark', x: 8, y: 34, w: 4, h: 10 },
+  { i: 'ladder', t: 'ladder', x: 0, y: 44, w: 4, h: 10 },
+  { i: 'trend', t: 'trend', x: 4, y: 44, w: 4, h: 10 },
   // 首屏直接给出“怎么做”的证据链：当前推荐、AI状态、历史命中与待复盘样本。
   // 个股详情仍通过点击进入独立个股页，避免把看板挤成个股明细页。
-  { i: 'recommendations', t: 'recommendations', x: 0, y: 60, w: 6, h: 12 },
-  { i: 'kpi', t: 'kpi', x: 6, y: 60, w: 6, h: 2 },
+  { i: 'recommendations', t: 'recommendations', x: 0, y: 54, w: 6, h: 12 },
+  { i: 'kpi', t: 'kpi', x: 6, y: 54, w: 6, h: 2 },
 ]
