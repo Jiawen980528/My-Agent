@@ -24,7 +24,7 @@ import {
 import type { DashboardItem, WidgetType } from './layout'
 import { ExternalLinkWidget } from './ExternalLinkWidget'
 import { FundFlowPanel } from '@/components/FundFlowPanel'
-import { HoldingsWidget, RecommendationWidget, SectorWatchWidget, MarketNewsWidget } from './MyAgentWidgets'
+import { HoldingsWidget, RecommendationWidget, SectorWatchWidget, SectorObserverWidget, MarketNewsWidget } from './MyAgentWidgets'
 import { PortfolioMonitorWidget } from './PortfolioMonitorWidget'
 import { PageWidget } from './PageWidget'
 import { MarketOverviewWidget } from './MarketOverviewWidget'
@@ -581,6 +581,10 @@ export const WIDGET_DEFS: WidgetDef[] = [
     render: () => <SectorWatchWidget />,
   },
   {
+    id: 'sector-observer', label: '板块风向与持仓哨兵', icon: Sparkles, minW: 4, minH: 9, defW: 6, defH: 13,
+    render: () => <SectorObserverWidget />,
+  },
+  {
     id: 'market-news', label: '市场新闻', icon: BellRing, minW: 4, minH: 8, defW: 6, defH: 12,
     render: () => <MarketNewsWidget />,
   },
@@ -619,15 +623,16 @@ export const DEFAULT_LAYOUT: DashboardItem[] = [
   // 市场判断占左侧主区，右侧固定保留个人持仓实时小窗；个股详情仍在独立页面打开。
   { i: 'market-cockpit', t: 'market-cockpit', x: 0, y: 2, w: 8, h: 14 },
   { i: 'holdings', t: 'holdings', x: 8, y: 2, w: 4, h: 14 },
+  { i: 'sector-observer', t: 'sector-observer', x: 8, y: 16, w: 4, h: 14 },
   { i: 'market-overview', t: 'market-overview', x: 0, y: 16, w: 8, h: 18 },
-  { i: 'distribution', t: 'distribution', x: 8, y: 26, w: 4, h: 8 },
-  { i: 'concept-rank', t: 'concept-rank', x: 0, y: 34, w: 4, h: 10 },
-  { i: 'industry-rank', t: 'industry-rank', x: 4, y: 34, w: 4, h: 10 },
-  { i: 'auction-benchmark', t: 'auction-benchmark', x: 8, y: 34, w: 4, h: 10 },
-  { i: 'ladder', t: 'ladder', x: 0, y: 44, w: 4, h: 10 },
-  { i: 'trend', t: 'trend', x: 4, y: 44, w: 4, h: 10 },
+  { i: 'distribution', t: 'distribution', x: 8, y: 30, w: 4, h: 8 },
+  { i: 'concept-rank', t: 'concept-rank', x: 0, y: 38, w: 4, h: 10 },
+  { i: 'industry-rank', t: 'industry-rank', x: 4, y: 38, w: 4, h: 10 },
+  { i: 'auction-benchmark', t: 'auction-benchmark', x: 8, y: 38, w: 4, h: 10 },
+  { i: 'ladder', t: 'ladder', x: 0, y: 48, w: 4, h: 10 },
+  { i: 'trend', t: 'trend', x: 4, y: 48, w: 4, h: 10 },
   // 首屏直接给出“怎么做”的证据链：当前推荐、AI状态、历史命中与待复盘样本。
   // 个股详情仍通过点击进入独立个股页，避免把看板挤成个股明细页。
-  { i: 'recommendations', t: 'recommendations', x: 0, y: 54, w: 6, h: 12 },
-  { i: 'kpi', t: 'kpi', x: 6, y: 54, w: 6, h: 2 },
+  { i: 'recommendations', t: 'recommendations', x: 0, y: 58, w: 6, h: 12 },
+  { i: 'kpi', t: 'kpi', x: 6, y: 58, w: 6, h: 2 },
 ]

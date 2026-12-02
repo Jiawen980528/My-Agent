@@ -19,7 +19,7 @@ export type WidgetType =
   | 'indices' | 'kpi' | 'market-cockpit' | 'market-overview' | 'distribution' | 'radar' | 'trend'
   | 'concept-rank' | 'industry-rank'
   | 'gainers' | 'losers' | 'turnover' | 'activity'
-  | 'ladder' | 'monitor' | 'fund-flow' | 'holdings' | 'recommendations' | 'paper-summary' | 'portfolio-monitor' | 'sector-watch' | 'market-news' | 'page-panel' | 'ext-link'
+  | 'ladder' | 'monitor' | 'fund-flow' | 'holdings' | 'recommendations' | 'paper-summary' | 'portfolio-monitor' | 'sector-watch' | 'sector-observer' | 'market-news' | 'page-panel' | 'ext-link'
   | 'auction-benchmark'
 
 export interface DashboardItem {

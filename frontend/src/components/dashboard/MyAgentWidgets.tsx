@@ -13,6 +13,7 @@ type Holding = { symbol: string; name: string; sector: string; quantity: number;
 type Sector = { sector: string; theme: string }
 type SectorStock = { symbol: string; name: string; price: number; pct: number; volume_ratio: number; turnover: number }
 type SectorSnapshot = { sector: string; generated_at: string; source: string; items: SectorStock[] }
+type SectorObserver = { current?: { phase: string; advice: string; tone: 'bull' | 'warning' | 'bear'; source: string; holding_sectors: string[]; top_sector?: { sector?: string; avg_pct?: number; holding_related?: boolean } | null; holding_top?: { sector?: string; avg_pct?: number } | null; sectors: Array<{ sector: string; avg_pct: number; up: number; down: number; count: number; holding_related: boolean; members: Array<{ name?: string; symbol?: string; pct?: number }> }> }; history?: Array<{ trade_date: string; phase: string; payload?: { holding_top?: { avg_pct?: number }; top_sector?: { avg_pct?: number } } }>; stats?: { close_samples: number; holding_sector_positive_closes: number; holding_sector_positive_rate: number | null } }
 type NewsItem = { title: string; url: string; source: string; published_at?: string; relevance: string; watch_reason: string;
   bias: '可能利好' | '可能利空' | '待判断'; bias_reason: string; sector_names: string[] }
 type NewsFeed = { items: NewsItem[]; fetched_at: string; source: string; status: string; notice: string }
@@ -361,5 +362,35 @@ export function SectorWatchWidget() {
       {rows.map(x => <div key={x.symbol} className="grid grid-cols-[minmax(0,1fr)_60px_64px_60px] items-center gap-1 border-b border-border/60 py-1.5 text-xs"><span className="min-w-0 truncate">{hot(x) && <span className="mr-1 rounded bg-warning/15 px-1 text-[9px] text-warning">异动</span>}{x.name} <small className="text-[10px] text-muted">{x.symbol}</small></span><span className={`text-right ${x.pct >= 0 ? 'text-danger' : 'text-success'}`}>{signed(x.pct)}%</span><span className="text-right text-muted">{movement[x.symbol] == null ? '观察中' : `${signed(movement[x.symbol])}%`}</span><span className="text-right">{Number(x.volume_ratio || 0).toFixed(2)}</span></div>)}
     </>}
     <p className="mt-2 text-[10px] text-muted">异动：较上次快照涨幅增加 ≥0.8 个百分点，或量比 ≥2 且日涨幅 ≥2%。页面关闭时不持续监控；公开源非逐笔行情。</p>
+  </section>
+}
+
+function ObserverCurve({ values }: { values: number[] }) {
+  if (values.length < 2) return <div className="flex h-12 items-center justify-center text-[10px] text-muted">收盘样本不足，实时快照会逐日累积</div>
+  const min = Math.min(...values), max = Math.max(...values), span = Math.max(0.1, max - min)
+  const points = values.map((value, index) => `${(index / (values.length - 1)) * 100},${42 - ((value - min) / span) * 34}`).join(' ')
+  return <svg viewBox="0 0 100 46" preserveAspectRatio="none" className="h-12 w-full"><line x1="0" y1="42" x2="100" y2="42" stroke="currentColor" opacity=".18" /><polyline fill="none" stroke="currentColor" strokeWidth="1.8" points={points} /></svg>
+}
+
+export function SectorObserverWidget() {
+  const observer = useQuery({
+    queryKey: ['myagent-sector-observer'],
+    queryFn: () => getJson<SectorObserver>(`${API}/sector-observer`),
+    refetchInterval: 30_000,
+  })
+  const current = observer.data?.current
+  const rows = current?.sectors || []
+  const closeValues = (observer.data?.history || []).filter(row => row.phase === '尾盘' || row.phase === '收盘').slice().reverse().map(row => Number(row.payload?.holding_top?.avg_pct)).filter(Number.isFinite)
+  const toneClass = current?.tone === 'bull' ? 'text-bull' : current?.tone === 'bear' ? 'text-bear' : 'text-warning'
+  return <section className="h-full overflow-auto rounded-card border border-border bg-surface p-3 text-foreground">
+    <div className="flex items-start justify-between gap-2"><div><h2 className="text-xs font-semibold">板块风向与持仓哨兵</h2><p className="mt-0.5 text-[10px] text-muted">早盘、盘中、尾盘持续比较你的持仓主线与硬科技观察池</p></div><Link to="/sector-observer" className="shrink-0 text-[11px] text-accent hover:underline">历史明细 ↗</Link></div>
+    {observer.isLoading && <p className="mt-3 text-xs text-muted">读取实时板块快照…</p>}
+    {observer.error && <p className="mt-3 text-xs text-warning">观察室暂不可用：{(observer.error as Error).message}</p>}
+    {current && <>
+      <div className="mt-2 grid grid-cols-2 gap-1.5 text-[10px] sm:grid-cols-4"><span className="rounded bg-elevated p-2">当前阶段<br /><b>{current.phase}</b></span><span className="rounded bg-elevated p-2">最强板块<br /><b>{current.top_sector?.sector || '—'} {current.top_sector?.avg_pct == null ? '' : signed(current.top_sector.avg_pct) + '%'}</b></span><span className="rounded bg-elevated p-2">持仓主线<br /><b>{current.holding_top?.sector || '未绑定'} {current.holding_top?.avg_pct == null ? '' : signed(current.holding_top.avg_pct) + '%'}</b></span><span className="rounded bg-elevated p-2">尾盘收红率<br /><b>{observer.data?.stats?.holding_sector_positive_rate == null ? '样本不足' : `${observer.data.stats.holding_sector_positive_rate.toFixed(1)}%`}</b></span></div>
+      <div className={`mt-2 rounded border border-border bg-base/40 p-2 text-[11px] ${toneClass}`}><b>{current.advice}</b><div className="mt-1 text-[10px] text-muted">来源：{current.source} · 每 30 秒刷新；不满足数据条件时不生成强制操作。</div></div>
+      <div className="mt-2 grid gap-1 text-[10px]">{rows.slice(0, 5).map(row => <div key={row.sector} className="flex items-center justify-between gap-2 border-b border-border/60 py-1"><span className="min-w-0 truncate">{row.holding_related && <span className="mr-1 rounded bg-accent/15 px-1 text-accent">持仓</span>}{row.sector}</span><span className={row.avg_pct >= 0 ? 'text-bull' : 'text-bear'}>{signed(row.avg_pct)}% · 涨{row.up}/跌{row.down}</span></div>)}</div>
+      <div className="mt-2 border-t border-border pt-2"><div className="flex justify-between text-[10px] text-muted"><span>持仓主线尾盘强度历史</span><span>{observer.data?.stats?.close_samples || 0} 个样本</span></div><div className="mt-1 text-accent"><ObserverCurve values={closeValues} /></div></div>
+    </>}
   </section>
 }

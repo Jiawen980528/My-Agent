@@ -26,7 +26,7 @@ from .tools import registry
 from . import provider_store
 from . import email_store
 from .modules import qq_mail, market, quant_news, portfolio_monitor, terminal_ledger
-from .quant_reference import sector_for_name, sector_payload
+from .quant_reference import SECTOR_REFERENCE, sector_for_name, sector_payload
 from . import attachment_store
 
 app = FastAPI(
@@ -866,6 +866,109 @@ def quant_portfolio_snapshot():
                         "today_pnl_estimate": round(sum(row["today_pnl_estimate"] or 0 for row in valued), 2) if valued else None,
                         "total_pnl_estimate": round(sum(row["unrealized_pnl_estimate"] or 0 for row in valued), 2) if valued else None},
             "notice": "七只是初始监控标的，并非已验证持仓；持仓库按录入/导入动态显示。未接入国金账户时不显示实时账户资产。"}
+
+
+def _observer_sector_name(row: dict) -> str:
+    value = str(row.get("sector") or "").strip()
+    name = str(row.get("name") or "")
+    if value and value not in {"待绑定", "其他"}:
+        return value
+    if any(token in name for token in ("半导体", "芯片", "紫光")):
+        return "半导体芯片"
+    if "通信" in name:
+        return "AI算力硬件"
+    if any(token in name for token in ("人工智能", "AI")):
+        return "AI算力硬件"
+    return sector_for_name(name)
+
+
+def _observer_phase() -> str:
+    from zoneinfo import ZoneInfo
+    now = datetime.now(ZoneInfo("Asia/Shanghai"))
+    minute = now.hour * 60 + now.minute
+    if minute < 9 * 60 + 30:
+        return "盘前"
+    if minute < 11 * 60 + 30:
+        return "早盘"
+    if minute < 13 * 60:
+        return "午间"
+    if minute < 14 * 60 + 30:
+        return "午后"
+    if minute <= 15 * 60 + 10:
+        return "尾盘"
+    return "收盘"
+
+
+@app.get("/api/quant/sector-observer", dependencies=[Depends(require_auth)])
+def quant_sector_observer(limit: int = 120):
+    """Real-time sector rotation monitor tied to recorded holdings.
+
+    The endpoint records at most one snapshot per trading day and phase.  It
+    only stores the returned live quotes; it never infers sector performance
+    from a stock chart and never places orders.
+    """
+    holdings = db.list_quant_holdings()
+    holding_sectors = sorted({_observer_sector_name(row) for row in holdings})
+    # These are the user's stated hard-tech focus anchors, plus any sector
+    # inferred from an explicitly recorded holding.  Other sectors remain
+    # available through the existing sector page and are not silently mixed in.
+    focus = ["半导体芯片", "AI算力硬件", "服务器液冷", "消费电子", "通信设备", "创新药"]
+    sectors = list(dict.fromkeys([*holding_sectors, *focus]))
+    live = []
+    errors = []
+    for sector in sectors[:12]:
+        try:
+            data = market.sector_stocks(sector)
+            items = data.get("items") or []
+            changes = [float(item.get("pct")) for item in items if item.get("pct") is not None]
+            if not changes:
+                continue
+            live.append({
+                "sector": sector,
+                "avg_pct": round(sum(changes) / len(changes), 2),
+                "up": sum(1 for value in changes if value > 0),
+                "down": sum(1 for value in changes if value < 0),
+                "count": len(changes),
+                "holding_related": sector in holding_sectors,
+                "members": sorted(items, key=lambda item: float(item.get("pct") or -999), reverse=True)[:6],
+                "source": data.get("source") or "未标注",
+                "generated_at": data.get("generated_at"),
+            })
+        except (ValueError, market.MarketDataError, TypeError) as exc:
+            errors.append(f"{sector}: {type(exc).__name__}")
+    live.sort(key=lambda item: item["avg_pct"], reverse=True)
+    current_market = market.market_sentiment(scope="all")
+    phase = _observer_phase()
+    trade_date = str(current_market.get("trade_date") or datetime.now().date().isoformat())
+    top = live[0] if live else None
+    holding_live = [item for item in live if item["holding_related"]]
+    holding_top = max(holding_live, key=lambda item: item["avg_pct"], default=None)
+    advice = "等待真实板块快照"
+    tone = "warning"
+    if holding_top and top and holding_top["sector"] == top["sector"] and holding_top["avg_pct"] >= 0:
+        advice, tone = "持仓主线占优：以持有为主，回落到支撑再评估反T", "bull"
+    elif holding_top and holding_top["avg_pct"] < 0:
+        advice, tone = "持仓板块弱于观察池：优先防守，反弹到压力位再考虑高抛低吸", "bear"
+    elif live:
+        advice, tone = "强势板块尚未与持仓同步：观察扩散，不追单一龙头", "warning"
+    payload = {
+        "trade_date": trade_date, "phase": phase, "market": current_market,
+        "sectors": live, "holding_sectors": holding_sectors,
+        "top_sector": top, "holding_top": holding_top,
+        "advice": advice, "tone": tone,
+        "source": "；".join(sorted({str(item.get("source")) for item in live if item.get("source")})) or "不可用",
+        "errors": errors,
+        "notice": "板块成员当前来自已配置板块行情接口；样本不足或接口不可用时不补造数据。",
+    }
+    db.save_sector_observer_snapshot(trade_date, phase, payload)
+    history = db.list_sector_observer_snapshots(limit=limit)
+    close_rows = [row for row in history if row.get("phase") in {"尾盘", "收盘"}]
+    holding_positive = sum(1 for row in close_rows if float((row.get("payload") or {}).get("holding_top", {}).get("avg_pct") or 0) > 0)
+    return {"current": payload, "history": history, "stats": {
+        "close_samples": len(close_rows),
+        "holding_sector_positive_closes": holding_positive,
+        "holding_sector_positive_rate": round(holding_positive / len(close_rows) * 100, 1) if close_rows else None,
+    }}
 
 
 @app.get("/api/quant/terminal/history", dependencies=[Depends(require_auth)])

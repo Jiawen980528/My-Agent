@@ -69,6 +69,15 @@ def init_db():
             payload TEXT NOT NULL,
             captured_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS quant_sector_observer_snapshots(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            trade_date TEXT NOT NULL,
+            phase TEXT NOT NULL,
+            payload TEXT NOT NULL,
+            captured_at TEXT NOT NULL,
+            UNIQUE(trade_date, phase)
+        );
+        CREATE INDEX IF NOT EXISTS idx_sector_observer_date ON quant_sector_observer_snapshots(trade_date DESC, id DESC);
         CREATE TABLE IF NOT EXISTS quant_layouts(
             name TEXT PRIMARY KEY,
             layout TEXT NOT NULL,
@@ -354,6 +363,26 @@ def list_quant_holdings():
 
 def delete_quant_holding(symbol):
     with session() as c: return c.execute("DELETE FROM quant_holdings WHERE symbol=?",(symbol,)).rowcount==1
+
+def save_sector_observer_snapshot(trade_date, phase, payload):
+    now = utc_now()
+    with session() as c:
+        c.execute(
+            """INSERT INTO quant_sector_observer_snapshots(trade_date,phase,payload,captured_at)
+               VALUES(?,?,?,?) ON CONFLICT(trade_date,phase) DO UPDATE SET payload=excluded.payload,captured_at=excluded.captured_at""",
+            (str(trade_date), str(phase), json.dumps(payload, ensure_ascii=False, default=str), now),
+        )
+
+def list_sector_observer_snapshots(limit=120):
+    with session() as c:
+        rows = c.execute("SELECT * FROM quant_sector_observer_snapshots ORDER BY trade_date DESC, id DESC LIMIT ?", (max(1, min(int(limit), 500)),)).fetchall()
+    out = []
+    for row in rows:
+        item = dict(row)
+        try: item["payload"] = json.loads(item["payload"])
+        except (TypeError, ValueError): item["payload"] = {}
+        out.append(item)
+    return out
 
 def save_quant_prediction(*, target_kind, target_key, target_name, cutoff_at, horizon, generated_at,
                           model_name, model_version, source_manifest, input_snapshot, prediction):

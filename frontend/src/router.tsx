@@ -28,6 +28,7 @@ const PortfolioTerminal = lazy(() => import('./pages/PortfolioTerminal').then(m 
 const FundFlow = lazy(() => import('./pages/FundFlow').then(m => ({ default: m.FundFlow })))
 const MarketNews = lazy(() => import('./pages/MarketNews').then(m => ({ default: m.MarketNews })))
 const DecisionGuide = lazy(() => import('./pages/DecisionGuide').then(m => ({ default: m.DecisionGuide })))
+const SectorObserver = lazy(() => import('./pages/SectorObserver').then(m => ({ default: m.SectorObserver })))
 const AnalysisDetail = lazy(() => import('./pages/AnalysisDetail').then(m => ({ default: m.AnalysisDetail })))
 const Indices = lazy(() => import('./pages/Indices').then(m => ({ default: m.Indices })))
 const Branding = lazy(() => import('./pages/Branding').then(m => ({ default: m.Branding })))
@@ -189,6 +190,7 @@ export const router = createBrowserRouter([
       { path: 'indices', element: <Indices /> },
       { path: 'market-news', element: <MarketNews /> },
       { path: 'decision-guide', element: <DecisionGuide /> },
+      { path: 'sector-observer', element: <SectorObserver /> },
     { path: 'regime', element: <Regime /> },
       { path: 'branding', element: <Branding /> },
       { path: 'settings', element: <Settings /> },
